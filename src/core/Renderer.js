@@ -4,7 +4,8 @@ export const QUALITY_PRESETS = {
   low: {
     renderScale: 0.72,
     maxDPR: 1.0,
-    rainCount: 6000,
+    rainCount: 14000,
+    splashCount: 800,
     reflectionScale: 0.25,
     shadowSize: 512,
     volumetrics: false,
@@ -15,7 +16,8 @@ export const QUALITY_PRESETS = {
   high: {
     renderScale: 1.0,
     maxDPR: 1.0,
-    rainCount: 14000,
+    rainCount: 36000,
+    splashCount: 1600,
     reflectionScale: 0.36,
     shadowSize: 1024,
     volumetrics: true,
@@ -26,8 +28,9 @@ export const QUALITY_PRESETS = {
   ultra: {
     renderScale: 1.0,
     maxDPR: 1.5,
-    rainCount: 36000,
-    reflectionScale: 0.58,
+    rainCount: 90000,
+    splashCount: 2400,
+    reflectionScale: 0.56,
     shadowSize: 2048,
     volumetrics: true,
     bloomEnabled: true,

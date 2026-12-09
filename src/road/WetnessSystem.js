@@ -42,11 +42,11 @@ export function createWetnessSystem() {
 
   return {
     uniforms,
-    updateFromWeather(rain, wetness, wind) {
+    updateFromWeather(rain, wetness, wind, rippleScale = 1.0) {
       // Runoff accelerates naturally during active rainfall and lingers smoothly after rain
       uniforms.uRunoffSpeed.value = 0.25 + wetness * 0.45 + rain * 0.95;
-      uniforms.uRippleRate.value = Math.min(1.0, 0.14 + rain * 0.86);
-      uniforms.uRippleStrength.value = Math.min(1.0, (0.22 + rain * 0.78) * Math.max(0.25, wetness));
+      uniforms.uRippleRate.value = Math.min(1.0, (0.10 + rain * 0.90) * rippleScale);
+      uniforms.uRippleStrength.value = Math.min(1.4, (0.16 + rain * 0.84) * Math.max(0.22, wetness) * rippleScale);
       uniforms.uWind.value = wind;
     }
   };

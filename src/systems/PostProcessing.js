@@ -19,25 +19,29 @@ import {
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { applyLensDropletsTSL } from '../rain/LensDropletEffect.js';
 
 /**
  * Native WebGPU Post-Processing Pipeline (High-FPS Photorealism Pass):
- * - Lean zero-DOF pipeline during Walk & Cinematic modes (eliminates expensive full-screen bokeh pass!)
- * - Lazily activates Photography-Mode Depth of Field pipeline ONLY when DOF strength > 0
- * - Restrained photographic bloom (threshold 1.24 preserves crisp signage & vending cans!)
+ * - Lean zero-DOF / zero-LensDroplet fast pipeline during standard exploration!
+ * - Lazily compiles enhanced pipeline ONLY when Photography Depth of Field OR Camera Lens Droplets are enabled!
+ * - Restrained photographic bloom (threshold 1.24 preserves crisp signage, lanterns & vending cans!)
  * - Zero-aliasing pixel-coordinate IGN film grain + subtle 35mm optical vignette + FXAA!
  */
 export class PostProcessingSystem {
-  constructor(renderer, scene, camera, qualityPreset) {
+  constructor(renderer, scene, camera, qualityPreset, wetnessUniforms = null) {
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
+    this.wetnessUniforms = wetnessUniforms;
 
     this.uGrain = uniform(0.008);
     this.uVignette = uniform(0.22);
     this.uDofAmount = uniform(0.0);
     this.uFocusDistance = uniform(10.0);
+    this.uLensDroplets = uniform(0.0); // Disabled by default during first-person walking (Section 24)!
     this.useDof = false;
+    this.useLensDroplets = false;
 
     const scenePass = pass(scene, camera);
     this._scenePass = scenePass;
@@ -46,12 +50,12 @@ export class PostProcessingSystem {
     const bloomStrength = qualityPreset ? qualityPreset.bloomStrength : 0.15;
     this.bloomNode = bloom(this._sceneColor, bloomStrength, 0.34, 1.24);
 
-    // Primary ultra-fast pipeline (ZERO full-screen DOF overhead during exploration!)
+    // Primary ultra-fast pipeline (ZERO DOF or Lens Droplet overhead when inactive!)
     this.fastPipeline = new THREE.RenderPipeline(
       renderer,
       this._composeOutput(this._sceneColor.rgb)
     );
-    this.dofPipeline = null;
+    this.enhancedPipeline = null;
   }
 
   _composeOutput(baseRgb) {
@@ -76,12 +80,16 @@ export class PostProcessingSystem {
     return fxaa(vec4(graded, float(1.0)));
   }
 
-  _ensureDofPipeline() {
-    if (this.dofPipeline) return;
+  _ensureEnhancedPipeline() {
+    if (this.enhancedPipeline) return;
     const viewZ = this._scenePass.getViewZNode();
+    const rainU = this.wetnessUniforms ? this.wetnessUniforms.uRainIntensity : float(0.25);
+
+    // Optional camera lens water refraction & subtle droplet bokeh (zero cost when uLensDroplets == 0)
+    const lensRgb = applyLensDropletsTSL(this._sceneColor, this.uLensDroplets, rainU);
     const dofPass = dof(this._sceneColor, viewZ, this.uFocusDistance, float(4.2), float(3.2));
-    const mixedRgb = mix(this._sceneColor.rgb, dofPass.rgb, clamp(this.uDofAmount, 0.0, 1.0));
-    this.dofPipeline = new THREE.RenderPipeline(this.renderer, this._composeOutput(mixedRgb));
+    const combinedRgb = mix(lensRgb, dofPass.rgb, clamp(this.uDofAmount, 0.0, 1.0));
+    this.enhancedPipeline = new THREE.RenderPipeline(this.renderer, this._composeOutput(combinedRgb));
   }
 
   setBloomStrength(val) {
@@ -101,13 +109,22 @@ export class PostProcessingSystem {
     }
     this.useDof = amount > 0.002;
     if (this.useDof) {
-      this._ensureDofPipeline();
+      this._ensureEnhancedPipeline();
+    }
+  }
+
+  setLensDroplets(amount) {
+    const v = Math.max(0, Math.min(1, amount));
+    this.uLensDroplets.value = v;
+    this.useLensDroplets = v > 0.005;
+    if (this.useLensDroplets) {
+      this._ensureEnhancedPipeline();
     }
   }
 
   render() {
-    if (this.useDof && this.dofPipeline) {
-      this.dofPipeline.render();
+    if ((this.useDof || this.useLensDroplets) && this.enhancedPipeline) {
+      this.enhancedPipeline.render();
     } else {
       this.fastPipeline.render();
     }

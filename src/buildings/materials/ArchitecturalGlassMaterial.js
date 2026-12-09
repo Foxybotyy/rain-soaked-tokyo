@@ -55,22 +55,37 @@ export function createArchitecturalGlassMaterial(bldgUniforms, options = {}) {
   // World-space vertical pane coordinates
   const p = vec2(positionWorld.x.add(positionWorld.z), positionWorld.y);
 
-  // 1. Stationary fine raindrop mist beads + larger gravity-sliding rivulets!
-  const grid = vec2(p.x.mul(16.0), p.y.mul(5.5));
+  // 1. Two-layer physical exterior glass rainwater system (Section 18):
+  //    Layer A: Tiny stationary surface-tension micro-droplets clinging unevenly across the pane
+  //    Layer B: Larger gravity-sliding droplets running downward at varied rates along wiggly tracks,
+  //             merging beads along their path & wiping clear rivulets through restaurant condensation!
+  const grid = vec2(p.x.mul(15.0), p.y.mul(5.0));
   const colId = floor(grid.x);
   const phase = fract(sin(colId.mul(91.73)).mul(43758.54));
-  const slideSpeed = float(0.18).add(phase.mul(0.28)).mul(bldgUniforms.uSharedRain.mul(1.8).add(0.25));
-  const dropY = fract(grid.y.add(time.mul(slideSpeed)).add(phase));
+  const slideSpeed = float(0.12).add(phase.mul(0.26)).mul(bldgUniforms.uSharedRain.mul(2.1).add(0.18));
+  const slideT = time.mul(slideSpeed).add(phase);
+  // Subtle organic stick-slip hesitation as real glass droplets accumulate weight & release
+  const dropY = fract(grid.y.add(slideT.add(sin(slideT.mul(6.283)).mul(0.06))));
   const cell = vec2(fract(grid.x).sub(0.5), dropY.sub(0.5));
-  // Subtle lateral wiggle as droplet runs down glass
-  const wiggleX = cell.x.add(sin(p.y.mul(18.0).add(colId)).mul(0.08));
-  const headBead = float(1.0).sub(smoothstep(0.05, 0.20, length(vec2(wiggleX, cell.y.mul(2.1)))));
-  const clearTrail = float(1.0).sub(smoothstep(0.02, 0.11, wiggleX.abs())).mul(smoothstep(0.5, -0.35, cell.y)).mul(0.75);
-  const dropMask = clamp(headBead.add(clearTrail), 0.0, 1.0).mul(bldgUniforms.uDropletDensity);
+  const wiggleX = cell.x.add(sin(p.y.mul(16.0).add(colId.mul(2.1))).mul(0.095));
+  const headBead = float(1.0).sub(smoothstep(0.04, 0.19, length(vec2(wiggleX, cell.y.mul(2.0)))));
+  const clearTrail = float(1.0).sub(smoothstep(0.018, 0.10, wiggleX.abs())).mul(smoothstep(0.5, -0.40, cell.y)).mul(0.82);
 
-  // 2. Fine dust / moisture accumulation near window frame edges
+  // Layer A: Stationary surface-tension micro-beads (higher frequency cell scatter)
+  const sGrid = vec2(p.x.mul(38.0), p.y.mul(38.0));
+  const sId = floor(sGrid);
+  const sHash = fract(sin(sId.x.mul(127.1).add(sId.y.mul(311.7))).mul(43758.5453));
+  const sCell = vec2(fract(sGrid.x).sub(0.5), fract(sGrid.y).sub(0.5));
+  const staticBeads = float(1.0).sub(smoothstep(0.08, 0.28, length(sCell)))
+    .mul(smoothstep(0.45, 0.72, sHash))
+    .mul(float(1.0).sub(clearTrail.mul(0.85)));
+
+  const dropMask = clamp(headBead.add(clearTrail).add(staticBeads.mul(0.42)), 0.0, 1.0).mul(bldgUniforms.uDropletDensity);
+
+  // 2. Fine dust & rainwater pooling near bottom & perimeter window frame edges
   const edgeDist = uv().sub(0.5).abs().mul(2.0);
   const frameEdge = smoothstep(0.70, 0.98, edgeDist.x.max(edgeDist.y));
+  const bottomPool = smoothstep(0.18, 0.0, uv().y).mul(bldgUniforms.uDropletDensity).mul(0.45);
 
   // 3. Physical Fresnel reflection opacity boost at grazing angles (IOR 1.50 -> F0 = 0.04)
   const viewDir = normalize(cameraPosition.sub(positionWorld));
@@ -85,15 +100,15 @@ export function createArchitecturalGlassMaterial(bldgUniforms, options = {}) {
       .mul(bldgUniforms.uWindowCondensation)
       .mul(float(1.0).sub(dropMask.mul(0.85)));
 
-    mat.roughnessNode = clamp(float(0.06).add(condPatch.mul(0.42)).add(frameEdge.mul(0.10)), 0.04, 0.54);
-    mat.opacityNode = clamp(float(opacity).add(condPatch.mul(0.28)).add(fresnel.mul(0.38)), 0.14, 0.78);
+    mat.roughnessNode = clamp(float(0.06).add(condPatch.mul(0.42)).add(frameEdge.mul(0.10)).sub(headBead.mul(0.04)), 0.03, 0.54);
+    mat.opacityNode = clamp(float(opacity).add(condPatch.mul(0.28)).add(fresnel.mul(0.38)).add(bottomPool.mul(0.14)), 0.14, 0.80);
   } else if (isFrosted) {
     const frostTex = mx_fractal_noise_float(p.mul(14.0), 2, 2.0, 0.5, 0.12).add(0.36);
-    mat.roughnessNode = clamp(frostTex.sub(dropMask.mul(0.18)), 0.14, 0.58);
+    mat.roughnessNode = clamp(frostTex.sub(dropMask.mul(0.20)), 0.12, 0.58);
     mat.opacityNode = clamp(float(0.52).add(fresnel.mul(0.32)), 0.42, 0.85);
   } else {
-    mat.roughnessNode = clamp(float(roughness).add(frameEdge.mul(0.16)).add(dropMask.mul(0.08)), 0.03, 0.34);
-    mat.opacityNode = clamp(float(opacity).add(fresnel.mul(0.48)).add(frameEdge.mul(0.14)), 0.16, 0.86);
+    mat.roughnessNode = clamp(float(roughness).add(frameEdge.mul(0.16)).add(staticBeads.mul(0.08)).sub(headBead.mul(0.03)), 0.02, 0.34);
+    mat.opacityNode = clamp(float(opacity).add(fresnel.mul(0.48)).add(frameEdge.mul(0.14)).add(headBead.mul(0.09)).add(bottomPool.mul(0.10)), 0.16, 0.86);
   }
 
   return mat;

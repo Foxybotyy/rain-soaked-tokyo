@@ -5,6 +5,7 @@ import {
   float,
   texture,
   normalMap,
+  positionLocal,
   positionWorld,
   normalWorld,
   cameraPosition,
@@ -18,7 +19,8 @@ import {
   sin,
   pow,
   mx_fractal_noise_float,
-  mx_noise_float
+  mx_noise_float,
+  time
 } from 'three/tsl';
 
 /**
@@ -423,8 +425,18 @@ export function createWetLeafMaterial(leafAlbedoTex, leafNormalTex, wetnessUnifo
   });
 
   const uWet = wetnessUniforms ? wetnessUniforms.uWetness : float(0.8);
+  const uWind = wetnessUniforms ? wetnessUniforms.uWind : float(0.2);
+  const uRain = wetnessUniforms ? wetnessUniforms.uRainIntensity : float(0.25);
   const u = uv();
   const baseTex = texture(leafAlbedoTex, u).rgb;
+
+  // Subtle wind-sway & tiny raindrop-impact tip quiver on outer leaf blades (Section 20 — works even after MeshBatcher!)
+  // uv.y = 0 at rooted petiole base -> 1 at arching leaf tip!
+  const tipFlex = pow(clamp(u.y, float(0.0), float(1.0)), float(1.75));
+  const phaseSeed = positionWorld.x.mul(7.3).add(positionWorld.z.mul(5.9));
+  const windSway = sin(time.mul(2.1).add(phaseSeed)).mul(0.0085).mul(uWind.mul(1.8).add(0.25));
+  const rainTap = sin(time.mul(13.5).add(phaseSeed.mul(3.1))).pow(6.0).mul(-0.0045).mul(uRain);
+  mat.positionNode = positionLocal.add(vec3(windSway, rainTap, windSway.mul(0.65)).mul(tipFlex));
 
   // Per-leaf & spatial organic chlorophyll tone variation (so neighboring leaves look naturally varied!)
   const leafTintN = mx_noise_float(positionWorld.mul(3.8), 0.5, 0.5);

@@ -14,9 +14,12 @@ import { createUltraAsphaltMaterial } from './road/AsphaltMaterial.js';
 import { buildRoadGeometry } from './road/RoadGeometry.js';
 import { buildDrainageSystem } from './road/DrainageSystem.js';
 import { buildRoadDecals } from './road/RoadDecals.js';
-import { RainImpactSystem } from './road/RainImpactSystem.js';
 import { buildRoadDetailSystem } from './road/RoadDetailSystem.js';
 import { RoadDebug } from './road/RoadDebug.js';
+
+// Dedicated Ultra-Realistic WebGPU Compute Rain Simulation Modules
+import { RainManager } from './rain/RainManager.js';
+import { RainDebug } from './rain/RainDebug.js';
 
 // Dedicated Ultra-Realistic Japanese Building Reconstruction Modules
 import { BuildingManager } from './buildings/BuildingManager.js';
@@ -24,7 +27,6 @@ import { BuildingDebug } from './buildings/BuildingDebug.js';
 
 // Core Street & Environmental Systems
 import { LightingSystem } from './systems/Lighting.js';
-import { RainSystem } from './systems/RainSystem.js';
 import { AtmosphereSystem } from './systems/Atmosphere.js';
 import { WeatherSystem } from './systems/WeatherSystem.js';
 import { AudioSystem } from './systems/AudioSystem.js';
@@ -51,6 +53,7 @@ async function bootstrap() {
   app.renderer = renderer;
 
   const camera = createCamera();
+  camera.layers.enable(1); // Layer 1 hosts high-density GPU rain, splashes & drips (skipped by Planar Reflector!)
   app.camera = camera;
 
   const worldScene = new WorldScene();
@@ -161,32 +164,44 @@ async function bootstrap() {
   app.audio = audio;
 
   const weather = new WeatherSystem(wetnessUniforms, {
-    onThunder: (intensity) => audio.playThunder(intensity)
+    onThunder: (intensity, distMeters) => audio.playThunder(intensity, distMeters)
   });
   app.weather = weather;
 
-  const rain = new RainSystem(worldScene, wetnessUniforms, qualityPreset.rainCount);
-  const rainImpacts = new RainImpactSystem(worldScene, roadFieldTexture, rain.shelterData, wetnessUniforms);
+  // Dedicated Ultra-Realistic WebGPU Compute Rain Simulation Orchestrator
+  const rainManager = new RainManager({
+    renderer,
+    isWebGPU,
+    worldScene,
+    roadFieldTexture,
+    rippleCompute,
+    wetnessUniforms,
+    qualityPreset
+  });
   const atmosphere = new AtmosphereSystem(worldScene, wetnessUniforms, streetlightPositions);
 
-  app.rain = rain;
-  app.rainImpacts = rainImpacts;
+  app.rainManager = rainManager;
+  app.rain = rainManager;
+  app.rainImpacts = rainManager.splashes;
   app.atmosphere = atmosphere;
   app.characters = null;
 
-  // 12. Native WebGPU RenderPipeline Post-Processing
-  const post = new PostProcessingSystem(renderer, scene, camera, qualityPreset);
+  // 12. Native WebGPU RenderPipeline Post-Processing (with lazy DOF & optional Camera Lens Droplets)
+  const post = new PostProcessingSystem(renderer, scene, camera, qualityPreset, wetnessUniforms);
   app.post = post;
 
-  // 13. Exploration Controls (Walk / Cinematic / Photography)
+  // 13. Exploration Controls (Walk / Cinematic / Photography) + Wet Puddle Footstep Splash/Ripple Sync
   const fpControls = new FirstPersonControls(camera, renderer.domElement, worldScene, audio);
+  fpControls.onFootstep = (x, z, speed, wet, puddleDepth) => {
+    rainManager.triggerFootstep(x, z, speed, wet, puddleDepth);
+  };
   const cinematic = new CinematicCamera(camera);
   const photoMode = new PhotographyMode(camera, renderer, post, renderer.domElement);
   app.fpControls = fpControls;
   app.cinematic = cinematic;
   app.photoMode = photoMode;
 
-  // 14. Hidden Developer-Only Inspection Panels (Road: Ctrl+Shift+D | Buildings: Ctrl+Shift+B)
+  // 14. Hidden Developer-Only Inspection Panels (Road: Ctrl+Shift+D | Buildings: Ctrl+Shift+B | Rain: Ctrl+Shift+R)
   const roadDebug = new RoadDebug({
     app,
     wetnessUniforms,
@@ -201,14 +216,23 @@ async function bootstrap() {
     lighting,
     atmosphere
   });
+  const rainDebug = new RainDebug({
+    app,
+    rainManager,
+    weather,
+    lighting,
+    atmosphere,
+    post
+  });
   app.roadDebug = roadDebug;
   app.buildingDebug = buildingDebug;
+  app.rainDebug = rainDebug;
 
   // Dynamic Graphics Quality switching
   app.setQuality = (key) => {
     const p = applyQuality(key);
     roadReflections.setResolutionScale(p.reflectionScale);
-    rain.setParticleCount(p.rainCount);
+    rainManager.setQualityPreset(p);
     lighting.setShadowQuality(p.shadowSize);
     atmosphere.setVolumetricsEnabled(p.volumetrics);
     post.setBloomStrength(p.bloomStrength);
@@ -258,24 +282,31 @@ async function bootstrap() {
       renderer.shadowMap.needsUpdate = true;
     }
 
-    // 1. Weather, Road Wetness & Progressive Building Wetness
+    // 1. Weather & Road Runoff Synchronization
     const wState = weather.update(dt, lighting);
-    wetnessSystem.updateFromWeather(wState.rain, wState.wetness, wState.wind);
-    buildingManager.update(dt, wState);
+    wetnessSystem.updateFromWeather(
+      wState.rain,
+      rainManager.surfaceWetness.materials.asphalt,
+      wState.wind,
+      rippleCompute.intensityScale
+    );
 
-    // 2. Native WebGPU Compute 2D Wave-Equation Ripple Simulation
-    rippleCompute.update(dt, wState.rain, wState.wetness);
-
-    // 3. Camera Navigation & Zero-Recompile Virtual Light Pooling
-    fpControls.update(dt, wState.wetness);
+    // 2. Camera Navigation & Zero-Recompile Virtual Light Pooling
+    fpControls.update(dt, rainManager.surfaceWetness.materials.asphalt);
     cinematic.update(dt);
     lighting.update(camera, renderer);
 
-    // 4. GPU Rain, Road Impact Crowns, Atmosphere & Spatial Audio
-    rain.update(camera, wState.rain, wState.wind);
-    rainImpacts.update(camera);
-    atmosphere.update(elapsed, wState.fog, wState.wind);
-    audio.update(dt, camera, wState);
+    // 3. Native WebGPU Compute Rain, Wind Field, Dynamic Wetness, 2D Wave Ripples, Splashes & Drips
+    rainManager.update(dt, camera, wState, buildingManager.wetnessSystem);
+    rainDebug.update(dt);
+
+    // 4. Atmosphere, Rain Haze, Streetlight Scattering & Layered Spatial Rain Audio
+    atmosphere.update(elapsed, wState.fog, wState.wind, wState.rain);
+    audio.update(dt, camera, {
+      ...wState,
+      wetness: rainManager.surfaceWetness.materials.asphalt,
+      puddleLevel: rainManager.surfaceWetness.puddleAccum
+    });
 
     for (let i = 0; i < worldScene.updatables.length; i++) {
       worldScene.updatables[i](elapsed, wState.wind, dt);

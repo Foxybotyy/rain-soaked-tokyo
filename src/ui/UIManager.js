@@ -28,24 +28,45 @@ export class UIManager {
       btnSettingsToggle: document.getElementById('btn-settings-toggle'),
       btnSettingsClose: document.getElementById('btn-settings-close'),
       weatherButtons: document.querySelectorAll('#weather-presets button'),
+      shutterButtons: document.querySelectorAll('#shutter-presets button'),
       modeButtons: document.querySelectorAll('#camera-modes button'),
       qualityButtons: document.querySelectorAll('#quality-presets button'),
       rendererMeta: document.getElementById('renderer-meta'),
       // Sliders
       sRain: document.getElementById('slider-rain'),
       vRain: document.getElementById('val-rain'),
+      sRainDensity: document.getElementById('slider-rain-density'),
+      vRainDensity: document.getElementById('val-rain-density'),
+      sRainVis: document.getElementById('slider-rain-vis'),
+      vRainVis: document.getElementById('val-rain-vis'),
+      sSplash: document.getElementById('slider-splash'),
+      vSplash: document.getElementById('val-splash'),
+      sRipples: document.getElementById('slider-ripples'),
+      vRipples: document.getElementById('val-ripples'),
       sWet: document.getElementById('slider-wetness'),
       vWet: document.getElementById('val-wetness'),
+      sPuddle: document.getElementById('slider-puddle'),
+      vPuddle: document.getElementById('val-puddle'),
       sFog: document.getElementById('slider-fog'),
       vFog: document.getElementById('val-fog'),
       sWind: document.getElementById('slider-wind'),
       vWind: document.getElementById('val-wind'),
+      sWindDir: document.getElementById('slider-wind-dir'),
+      vWindDir: document.getElementById('val-wind-dir'),
+      sWindTurb: document.getElementById('slider-wind-turb'),
+      vWindTurb: document.getElementById('val-wind-turb'),
       sExp: document.getElementById('slider-exposure'),
       vExp: document.getElementById('val-exposure'),
       sSpeed: document.getElementById('slider-speed'),
       vSpeed: document.getElementById('val-speed'),
       sVol: document.getElementById('slider-volume'),
       vVol: document.getElementById('val-volume'),
+      sRainVol: document.getElementById('slider-rain-vol'),
+      vRainVol: document.getElementById('val-rain-vol'),
+      tLensDrops: document.getElementById('toggle-lens-drops'),
+      tLightning: document.getElementById('toggle-lightning'),
+      sLightFreq: document.getElementById('slider-lightning-freq'),
+      vLightFreq: document.getElementById('val-lightning-freq'),
       tActivity: document.getElementById('toggle-activity'),
       tAudio: document.getElementById('toggle-audio'),
       // Actions
@@ -66,6 +87,8 @@ export class UIManager {
       vpFocus: document.getElementById('val-photo-focus'),
       pGrain: document.getElementById('photo-grain'),
       vpGrain: document.getElementById('val-photo-grain'),
+      pLens: document.getElementById('photo-lens'),
+      vpLens: document.getElementById('val-photo-lens'),
       btnPhotoExit: document.getElementById('btn-photo-exit'),
       btnPhotoCapture: document.getElementById('btn-photo-capture'),
       btnPhotoHide: document.getElementById('btn-photo-hide'),
@@ -122,14 +145,24 @@ export class UIManager {
       this.setCameraMode(next);
     });
 
-    // Weather presets
+    // Weather presets (7 smooth meteorological states!)
     this.el.weatherButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.weather;
+        if (this.app.rainManager) this.app.rainManager.surfaceWetness.releaseManualOverrides();
         this.app.weather.setPreset(key);
         this.el.weatherButtons.forEach((b) => b.classList.toggle('active', b === btn));
         const p = WEATHER_PRESETS[key];
-        if (p) this._syncWeatherSliders(p.rain, p.wetness, p.fog, p.wind);
+        if (p) this._syncWeatherSliders(p.rain, p.wetness, p.puddleLevel, p.fog, p.wind);
+      });
+    });
+
+    // Cinema shutter exposure speed presets (1/250s .. 1/30s)
+    this.el.shutterButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const denom = parseInt(btn.dataset.shutter, 10);
+        this.el.shutterButtons.forEach((b) => b.classList.toggle('active', b === btn));
+        if (this.app.rainManager) this.app.rainManager.setShutterSpeed(denom);
       });
     });
 
@@ -147,17 +180,54 @@ export class UIManager {
       });
     });
 
-    // Atmosphere & surface sliders
+    // Rain optics, wind, atmosphere & surface sliders
     this.el.sRain.addEventListener('input', (e) => {
       const v = parseFloat(e.target.value);
       this.el.vRain.textContent = `${Math.round(v * 100)}%`;
       this.app.weather.setManualParam('rain', v);
     });
+    if (this.el.sRainDensity) {
+      this.el.sRainDensity.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vRainDensity.textContent = `${Math.round(v * 100)}%`;
+        if (this.app.rainManager) this.app.rainManager.setDensityScale(v);
+      });
+    }
+    if (this.el.sRainVis) {
+      this.el.sRainVis.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vRainVis.textContent = `${Math.round(v * 100)}%`;
+        if (this.app.rainManager) this.app.rainManager.setVisibility(v);
+      });
+    }
+    if (this.el.sSplash) {
+      this.el.sSplash.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vSplash.textContent = `${Math.round(v * 100)}%`;
+        if (this.app.rainManager) this.app.rainManager.setSplashIntensity(v);
+      });
+    }
+    if (this.el.sRipples) {
+      this.el.sRipples.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vRipples.textContent = `${Math.round(v * 100)}%`;
+        if (this.app.rainManager) this.app.rainManager.setRippleIntensity(v);
+      });
+    }
     this.el.sWet.addEventListener('input', (e) => {
       const v = parseFloat(e.target.value);
       this.el.vWet.textContent = `${Math.round(v * 100)}%`;
       this.app.weather.setManualParam('wetness', v);
+      if (this.app.rainManager) this.app.rainManager.surfaceWetness.setManualWetness(v);
     });
+    if (this.el.sPuddle) {
+      this.el.sPuddle.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vPuddle.textContent = `${Math.round(v * 100)}%`;
+        this.app.weather.setManualParam('puddleLevel', v);
+        if (this.app.rainManager) this.app.rainManager.surfaceWetness.setManualPuddleLevel(v);
+      });
+    }
     this.el.sFog.addEventListener('input', (e) => {
       const v = parseFloat(e.target.value);
       this.el.vFog.textContent = `${Math.round(v * 100)}%`;
@@ -168,6 +238,42 @@ export class UIManager {
       this.el.vWind.textContent = `${Math.round(v * 100)}%`;
       this.app.weather.setManualParam('wind', v);
     });
+    if (this.el.sWindDir) {
+      this.el.sWindDir.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vWindDir.textContent = `${Math.round(v)}°`;
+        if (this.app.rainManager) this.app.rainManager.windField.setDirectionDeg(v);
+      });
+    }
+    if (this.el.sWindTurb) {
+      this.el.sWindTurb.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vWindTurb.textContent = `${Math.round(v * 100)}%`;
+        if (this.app.rainManager) this.app.rainManager.windField.setTurbulence(v);
+      });
+    }
+    if (this.el.tLensDrops) {
+      this.el.tLensDrops.addEventListener('change', (e) => {
+        const amt = e.target.checked ? 0.65 : 0.0;
+        if (this.app.post) this.app.post.setLensDroplets(amt);
+        if (this.el.pLens) {
+          this.el.pLens.value = amt;
+          this.el.vpLens.textContent = `${Math.round(amt * 100)}%`;
+        }
+      });
+    }
+    if (this.el.tLightning) {
+      this.el.tLightning.addEventListener('change', (e) => {
+        this.app.weather.setLightningFlashesAllowed(e.target.checked);
+      });
+    }
+    if (this.el.sLightFreq) {
+      this.el.sLightFreq.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vLightFreq.textContent = `${v.toFixed(1)}x`;
+        this.app.weather.setLightningFrequency(v);
+      });
+    }
     this.el.sExp.addEventListener('input', (e) => {
       const v = parseFloat(e.target.value);
       this.el.vExp.textContent = v.toFixed(2);
@@ -196,6 +302,14 @@ export class UIManager {
       this.app.audio.unlock();
       this.app.audio.setVolume(v);
     });
+    if (this.el.sRainVol) {
+      this.el.sRainVol.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vRainVol.textContent = `${Math.round(v * 100)}%`;
+        this.app.audio.unlock();
+        this.app.audio.setRainVolume(v);
+      });
+    }
 
     // Utility buttons
     this.el.btnFullscreen.addEventListener('click', () => this.toggleFullscreen());
@@ -236,6 +350,14 @@ export class UIManager {
       this.el.vpGrain.textContent = v.toFixed(3);
       this.app.photoMode.setFilmGrain(v);
     });
+    if (this.el.pLens) {
+      this.el.pLens.addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        this.el.vpLens.textContent = `${Math.round(v * 100)}%`;
+        if (this.app.post) this.app.post.setLensDroplets(v);
+        if (this.el.tLensDrops) this.el.tLensDrops.checked = v > 0.01;
+      });
+    }
     this.el.btnPhotoExit.addEventListener('click', () => this.setCameraMode('walk'));
     this.el.btnPhotoCapture.addEventListener('click', () => this.app.photoMode.captureScreenshot());
     this.el.btnPhotoHide.addEventListener('click', () => this.toggleHideUI());
@@ -298,11 +420,15 @@ export class UIManager {
     });
   }
 
-  _syncWeatherSliders(rain, wet, fog, wind) {
+  _syncWeatherSliders(rain, wet, puddle, fog, wind) {
     this.el.sRain.value = rain;
     this.el.vRain.textContent = `${Math.round(rain * 100)}%`;
     this.el.sWet.value = wet;
     this.el.vWet.textContent = `${Math.round(wet * 100)}%`;
+    if (this.el.sPuddle) {
+      this.el.sPuddle.value = puddle;
+      this.el.vPuddle.textContent = `${Math.round(puddle * 100)}%`;
+    }
     this.el.sFog.value = fog;
     this.el.vFog.textContent = `${Math.round(fog * 100)}%`;
     this.el.sWind.value = wind;
@@ -365,14 +491,35 @@ export class UIManager {
   }
 
   resetDefaults() {
-    const def = WEATHER_PRESETS.afterRain;
-    this.app.weather.setPreset('afterRain');
-    this.el.weatherButtons.forEach((b) => b.classList.toggle('active', b.dataset.weather === 'afterRain'));
-    this._syncWeatherSliders(def.rain, def.wetness, def.fog, def.wind);
+    const def = WEATHER_PRESETS.lightRain;
+    if (this.app.rainManager) {
+      this.app.rainManager.surfaceWetness.releaseManualOverrides();
+      this.app.rainManager.setShutterSpeed(60);
+      this.app.rainManager.setDensityScale(1.0);
+      this.app.rainManager.setVisibility(1.0);
+      this.app.rainManager.setSplashIntensity(1.0);
+      this.app.rainManager.setRippleIntensity(1.0);
+      this.app.rainManager.windField.setDirectionDeg(32);
+      this.app.rainManager.windField.setTurbulence(0.36);
+    }
+    this.app.weather.setPreset('lightRain');
+    this.el.weatherButtons.forEach((b) => b.classList.toggle('active', b.dataset.weather === 'lightRain'));
+    this.el.shutterButtons.forEach((b) => b.classList.toggle('active', b.dataset.shutter === '60'));
+    this._syncWeatherSliders(def.rain, def.wetness, def.puddleLevel, def.fog, def.wind);
 
-    this.app.renderer.toneMappingExposure = 1.05;
-    this.el.sExp.value = 1.05;
-    this.el.vExp.textContent = '1.05';
+    if (this.el.sRainDensity) { this.el.sRainDensity.value = 1.0; this.el.vRainDensity.textContent = '100%'; }
+    if (this.el.sRainVis) { this.el.sRainVis.value = 1.0; this.el.vRainVis.textContent = '100%'; }
+    if (this.el.sSplash) { this.el.sSplash.value = 1.0; this.el.vSplash.textContent = '100%'; }
+    if (this.el.sRipples) { this.el.sRipples.value = 1.0; this.el.vRipples.textContent = '100%'; }
+    if (this.el.sWindDir) { this.el.sWindDir.value = 32; this.el.vWindDir.textContent = '32°'; }
+    if (this.el.sWindTurb) { this.el.sWindTurb.value = 0.36; this.el.vWindTurb.textContent = '36%'; }
+    if (this.el.tLensDrops) this.el.tLensDrops.checked = false;
+    if (this.el.pLens) { this.el.pLens.value = 0; this.el.vpLens.textContent = '0%'; }
+    if (this.app.post) this.app.post.setLensDroplets(0.0);
+
+    this.app.renderer.toneMappingExposure = 0.98;
+    this.el.sExp.value = 0.98;
+    this.el.vExp.textContent = '0.98';
 
     this.app.fpControls.walkSpeed = 1.45;
     this.el.sSpeed.value = 1.45;
@@ -381,7 +528,7 @@ export class UIManager {
     if (this.el.tActivity) this.el.tActivity.checked = false;
     if (this.app.characters) this.app.characters.setEnabled(false);
 
-    this.app.post.setFilmGrain(0.020);
+    this.app.post.setFilmGrain(0.008);
     this.app.post.setDepthOfField(0.0, 10.0);
 
     this.setCameraMode('walk');

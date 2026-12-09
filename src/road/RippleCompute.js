@@ -17,24 +17,30 @@ const GRID = 256;
 const MASK = GRID - 1; // 255
 const SHIFT = 8;       // log2(256)
 const COUNT = GRID * GRID;
+const DROP_SLOTS = 8;  // 8 simultaneous raindrop & footstep wave impulse slots per step!
 
 /**
- * RippleCompute — Genuine Native WebGPU Compute Shader 2D Wave-Equation Ripple Simulation.
+ * RippleCompute — Genuine Native WebGPU Compute Shader 2D Wave-Equation Ripple Simulation (Sections 12 & 13).
  *
- * Simulates physical shallow-water wave propagation on a seamlessly tileable 256x256 GPU height-field:
+ * Simulates physical shallow-water capillary-gravity wave propagation on a seamlessly tileable 256x256 GPU height-field:
  *   h_next = ((h_L + h_R + h_U + h_D) * 0.5 - h_prev) * damping + gaussianRainImpacts
  *
- * Uses a 3-buffer zero-copy ring (buf0, buf1, buf2) cycled across 3 precompiled compute dispatches,
- * deriving finite-difference wave slope normals (dH/dx, dH/dz) and writing them directly into a
- * bilinearly-filtered, tileable StorageTexture (R=nx, G=nz, B=height, A=1) sampled by PuddleMaterial!
+ * Features:
+ *  - 3-buffer zero-copy ring (buf0, buf1, buf2) cycled across 3 precompiled compute dispatches
+ *  - 8 simultaneous Gaussian impulse slots supporting sparse after-rain drips up to torrential overlapping ripples
+ *  - Direct world-space impulse queue (`injectWorldImpulse`) so wet footsteps in puddles and awning drips
+ *    physically disturb the actual water surface right beneath the camera!
+ *  - Derives smooth finite-difference wave slope normals (dH/dx, dH/dz) into a bilinearly-filtered
+ *    StorageTexture (R=nx, G=nz, B=height, A=1) sampled directly by PuddleMaterial for reflection distortion!
  */
 export class RippleCompute {
   constructor(renderer, isWebGPU = true) {
     this.renderer = renderer;
     this.isWebGPU = isWebGPU;
     this.gridSize = GRID;
+    this.enabled = true;
+    this.intensityScale = 1.0;
 
-    // Tileable bilinearly-filtered StorageTexture written by compute shader & sampled in fragment shader
     this.rippleTexture = new THREE.StorageTexture(GRID, GRID);
     this.rippleTexture.wrapS = THREE.RepeatWrapping;
     this.rippleTexture.wrapT = THREE.RepeatWrapping;
@@ -42,23 +48,20 @@ export class RippleCompute {
     this.rippleTexture.minFilter = THREE.LinearFilter;
     this.rippleTexture.colorSpace = THREE.NoColorSpace;
 
-    // Neutral fallback DataTexture (flat normal 0.5, 0.5, 0.5) if WebGL2 fallback is ever active
     const neutral = new Uint8Array([128, 128, 128, 255]);
     this.fallbackTexture = new THREE.DataTexture(neutral, 1, 1, THREE.RGBAFormat);
     this.fallbackTexture.needsUpdate = true;
 
-    this.uDamping = uniform(0.962);
-    // 4 raindrop impulse slots per compute step: (cx [0..255], cy [0..255], invRadiusSq, amplitude)
-    this.uDrops = [
-      uniform(new THREE.Vector4(-100, -100, 0.14, 0.0)),
-      uniform(new THREE.Vector4(-100, -100, 0.14, 0.0)),
-      uniform(new THREE.Vector4(-100, -100, 0.14, 0.0)),
-      uniform(new THREE.Vector4(-100, -100, 0.14, 0.0))
-    ];
+    this.uDamping = uniform(0.964);
+    this.uDrops = [];
+    for (let i = 0; i < DROP_SLOTS; i++) {
+      this.uDrops.push(uniform(new THREE.Vector4(-100, -100, 0.16, 0.0)));
+    }
 
     this._stepIndex = 0;
     this._accum = 0;
     this._dropCooldown = 0;
+    this._injectedImpulses = [];
 
     if (this.isWebGPU) {
       this._initComputePipeline();
@@ -69,8 +72,24 @@ export class RippleCompute {
     return this.isWebGPU ? this.rippleTexture : this.fallbackTexture;
   }
 
+  /**
+   * Injects a real-world water surface disturbance (e.g. player footstep in a puddle or heavy eave drip)
+   * mapped to match PuddleMaterial's `worldXZ * 0.42` tile coordinates!
+   */
+  injectWorldImpulse(wx, wz, radiusTexels = 4.2, amplitude = -0.62) {
+    if (!this.isWebGPU || !this.enabled) return;
+    // Matches PuddleMaterial ripple tile frequency (0.42 cycles/meter)
+    const u = ((wx * 0.42) % 1.0 + 1.0) % 1.0;
+    const v = ((wz * 0.42) % 1.0 + 1.0) % 1.0;
+    const cx = u * GRID;
+    const cy = v * GRID;
+    const invR2 = 1.0 / Math.max(1.2, radiusTexels * radiusTexels);
+    if (this._injectedImpulses.length < 16) {
+      this._injectedImpulses.push({ cx, cy, invR2, amp: amplitude });
+    }
+  }
+
   _initComputePipeline() {
-    // 3 zero-initialized GPU storage buffers for zero-copy 3-ring wave PDE stepping
     const buf0 = instancedArray(COUNT, 'float');
     const buf1 = instancedArray(COUNT, 'float');
     const buf2 = instancedArray(COUNT, 'float');
@@ -81,7 +100,6 @@ export class RippleCompute {
         const x = idx.bitAnd(uint(MASK));
         const y = idx.shiftRight(uint(SHIFT));
 
-        // Seamless toroidal neighbor indices
         const xm = x.add(uint(MASK)).bitAnd(uint(MASK));
         const xp = x.add(uint(1)).bitAnd(uint(MASK));
         const ym = y.add(uint(MASK)).bitAnd(uint(MASK));
@@ -98,16 +116,13 @@ export class RippleCompute {
         const hD = currBuf.element(idxD);
         const hPrev = prevBuf.element(idx);
 
-        // Classic stable 2D wave PDE step with viscous water damping
         let hNext = hL.add(hR).add(hU).add(hD).mul(0.5).sub(hPrev).mul(this.uDamping);
 
-        // Inject up to 4 localized Gaussian raindrop impact impulses (toroidal distance!)
         const fx = float(x);
         const fy = float(y);
-        const halfG = float(GRID * 0.5);
         const fullG = float(GRID);
 
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < DROP_SLOTS; i++) {
           const drop = this.uDrops[i];
           const rawDx = fx.sub(drop.x).abs();
           const rawDy = fy.sub(drop.y).abs();
@@ -121,9 +136,8 @@ export class RippleCompute {
         hNext = clamp(hNext, float(-1.0), float(1.0));
         nextBuf.element(idx).assign(hNext);
 
-        // Derive finite-difference water surface slope (dH/dx, dH/dz) for physically accurate reflection distortion!
-        const nx = clamp(hL.sub(hR).mul(2.4), float(-1.0), float(1.0));
-        const nz = clamp(hU.sub(hD).mul(2.4), float(-1.0), float(1.0));
+        const nx = clamp(hL.sub(hR).mul(2.5), float(-1.0), float(1.0));
+        const nz = clamp(hU.sub(hD).mul(2.5), float(-1.0), float(1.0));
 
         const outRgba = vec4(
           nx.mul(0.5).add(0.5),
@@ -135,14 +149,12 @@ export class RippleCompute {
       })().compute(COUNT);
     };
 
-    // Pre-compile all 3 cyclic permutations (zero per-frame allocations!)
     this._kernels = [
       makeWaveKernel(buf0, buf1, buf2),
       makeWaveKernel(buf1, buf2, buf0),
       makeWaveKernel(buf2, buf0, buf1)
     ];
 
-    // Warm up 1 initial frame to fill StorageTexture with valid neutral normals before first scene render
     try {
       this.renderer.compute(this._kernels[0]);
       this._stepIndex = 1;
@@ -153,13 +165,13 @@ export class RippleCompute {
   }
 
   /**
-   * Advances the WebGPU 2D wave PDE at fixed 36Hz physical propagation steps (max 1 dispatch/frame for smooth FPS!),
-   * injecting raindrop impacts proportional to rainIntensity + lingering awning drips!
+   * Advances the WebGPU 2D wave PDE at fixed 36Hz physical propagation steps (max 1 dispatch/frame),
+   * injecting Marshall–Palmer varied raindrops + queued footstep/drip disturbances!
    */
-  update(dt, rainIntensity, wetness) {
-    if (!this.isWebGPU || !this._kernels) return;
+  update(simDt, rainIntensity, wetness) {
+    if (!this.isWebGPU || !this._kernels || !this.enabled || simDt <= 0.00001) return;
 
-    this._accum = Math.min(this._accum + dt, 0.055);
+    this._accum = Math.min(this._accum + simDt, 0.055);
     const fixedStep = 1.0 / 36.0;
     let steps = 0;
 
@@ -167,32 +179,39 @@ export class RippleCompute {
       this._accum -= fixedStep;
       steps++;
 
-      // Clear impulse slots
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < DROP_SLOTS; i++) {
         this.uDrops[i].value.set(-100, -100, 0.22, 0.0);
       }
 
-      if (wetness > 0.15) {
-        // Number of new drops per step scales smoothly from calm after-rain drips to storm downpour
-        const dropRate = 0.06 + rainIntensity * 2.6;
-        let slot = 0;
+      let slot = 0;
+      // 1. Drain any world-space footstep or heavy awning-drip impulses first!
+      while (this._injectedImpulses.length > 0 && slot < DROP_SLOTS) {
+        const imp = this._injectedImpulses.shift();
+        this.uDrops[slot].value.set(imp.cx, imp.cy, imp.invR2, imp.amp * this.intensityScale);
+        slot++;
+      }
 
-        // Deterministic fractional drop spawner
+      // 2. Spawn organic Marshall–Palmer varied rain impacts across standing water
+      if (wetness > 0.14) {
+        // After Rain (rain=0): sparse lingering drips (~0.04/step); Light Rain: crisp isolated rings;
+        // Heavy / Torrential Rain: rich overlapping interference pattern!
+        const dropRate = (0.035 + Math.pow(rainIntensity, 1.15) * 6.8) * this.intensityScale;
         this._dropCooldown += dropRate;
-        while (this._dropCooldown >= 1.0 && slot < 4) {
+        while (this._dropCooldown >= 1.0 && slot < DROP_SLOTS) {
           this._dropCooldown -= 1.0;
           const cx = Math.random() * GRID;
           const cy = Math.random() * GRID;
-          // Smaller tighter droplets with realistic varied diameters (2.0..3.6 texels)
-          const invR2 = 0.12 + Math.random() * 0.24;
-          const amp = -(0.22 + Math.random() * 0.34) * (0.65 + rainIntensity * 0.45);
+          // Varied droplet nuclei: tiny 2mm drizzle rings -> occasional fat 5mm storm drops
+          const dropSize = Math.pow(Math.random(), 1.6);
+          const invR2 = 0.36 - dropSize * 0.24; // tight small nuclei [0.12 .. 0.36]
+          const amp = -(0.16 + dropSize * 0.42) * (0.62 + rainIntensity * 0.48) * this.intensityScale;
           this.uDrops[slot].value.set(cx, cy, invR2, amp);
           slot++;
         }
       }
 
-      // Slightly higher wave damping during heavy rain keeps surface choppy without turning chaotic
-      this.uDamping.value = 0.966 - rainIntensity * 0.012;
+      // Slightly higher viscous damping during torrential rain preserves recognizable street reflections!
+      this.uDamping.value = 0.968 - rainIntensity * 0.015;
 
       this.renderer.compute(this._kernels[this._stepIndex]);
       this._stepIndex = (this._stepIndex + 1) % 3;

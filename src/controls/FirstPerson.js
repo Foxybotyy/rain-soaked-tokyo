@@ -22,6 +22,7 @@ export class FirstPersonControls {
     this.walkSpeed = 1.45;
     this.eyeHeight = REFERENCE_CAMERA.position.y;
     this.headBobEnabled = true;
+    this.onFootstep = null;
 
     this.yaw = 0;
     this.pitch = 0;
@@ -210,8 +211,12 @@ export class FirstPersonControls {
 
       if (this._strideDist >= 0.72) {
         this._strideDist = 0;
+        let puddleDepth = 0;
         if (this.audio) {
-          this.audio.playFootstep(this.camera.position.x, this.camera.position.z, wetness);
+          puddleDepth = this.audio.playFootstep(this.camera.position.x, this.camera.position.z, wetness, speed) || 0;
+        }
+        if (this.onFootstep) {
+          this.onFootstep(this.camera.position.x, this.camera.position.z, speed, wetness, puddleDepth);
         }
       }
     }

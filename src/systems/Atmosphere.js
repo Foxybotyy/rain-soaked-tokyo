@@ -186,13 +186,18 @@ export class AtmosphereSystem {
     }
   }
 
-  update(elapsedTime, fogSlider, windIntensity) {
-    // Keep foreground razor-sharp while distant street fades smoothly into humid Tokyo haze
-    this.fog.density = 0.0045 + fogSlider * 0.0175;
+  update(elapsedTime, fogSlider, windIntensity, rainIntensity = 0.25) {
+    // Rain-density-dependent humid atmospheric extinction (Section 22):
+    // Keeps foreground razor-sharp while distant street fades smoothly into rainy Tokyo haze!
+    const rainHaze = Math.pow(Math.max(0, rainIntensity), 1.25) * 0.0095;
+    this.fog.density = 0.0042 + fogSlider * 0.0155 + rainHaze;
     this.uFogAmount.value = fogSlider;
-    this.uMistStrength.value = 0.025 + fogSlider * 0.055;
 
-    const haloOp = 0.28 + fogSlider * 0.36;
+    // Streetlight moisture scattering rises organically with atmospheric moisture & rain density (Section 23)
+    const flashBoost = this.wetnessUniforms ? this.wetnessUniforms.uLightningFlash.value * 0.035 : 0.0;
+    this.uMistStrength.value = 0.022 + fogSlider * 0.048 + rainIntensity * 0.032 + flashBoost;
+
+    const haloOp = Math.min(0.76, 0.24 + fogSlider * 0.32 + rainIntensity * 0.16);
     for (const sp of this.haloSprites) {
       sp.material.opacity = haloOp;
     }

@@ -310,6 +310,16 @@ html, body {
   border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
+.segmented.weather-grid {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.segmented.weather-grid button {
+  font-size: 10.5px;
+  padding: 5px 2px;
+}
+
 .segmented button {
   background: transparent;
   border: 1px solid transparent;
