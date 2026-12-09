@@ -249,7 +249,7 @@ async function bootstrap() {
     elapsed += dt;
     frameIndex++;
 
-    // Live FPS readout in Settings drawer (zero DOM overhead: updates once per second)
+    // Live FPS & GPU draw-call telemetry in Settings drawer (updates once per second)
     fpsFrames++;
     fpsTimer += dt;
     if (fpsTimer >= 1.0) {
@@ -257,7 +257,9 @@ async function bootstrap() {
       fpsFrames = 0;
       fpsTimer = 0;
       if (metaEl) {
-        metaEl.textContent = `${backendLabel} · Three.js r187 · ${currentFps} FPS`;
+        const calls = renderer.info && renderer.info.render ? renderer.info.render.drawCalls || renderer.info.render.calls || 0 : 0;
+        const trisK = renderer.info && renderer.info.render ? Math.round((renderer.info.render.triangles || 0) / 1000) : 0;
+        metaEl.textContent = `${backendLabel} · ${currentFps} FPS · ${calls} draws · ${trisK}k tris (merged ${batchStats.sourceMeshCount}→${batchStats.mergedDrawCalls})`;
       }
     }
 

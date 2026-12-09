@@ -4,9 +4,9 @@ export const QUALITY_PRESETS = {
   low: {
     renderScale: 0.72,
     maxDPR: 1.0,
-    rainCount: 7000,
-    reflectionScale: 0.30,
-    shadowSize: 1024,
+    rainCount: 6000,
+    reflectionScale: 0.25,
+    shadowSize: 512,
     volumetrics: false,
     bloomEnabled: true,
     bloomStrength: 0.13,
@@ -14,9 +14,9 @@ export const QUALITY_PRESETS = {
   },
   high: {
     renderScale: 1.0,
-    maxDPR: 1.25,
-    rainCount: 16000,
-    reflectionScale: 0.42,
+    maxDPR: 1.0,
+    rainCount: 14000,
+    reflectionScale: 0.36,
     shadowSize: 1024,
     volumetrics: true,
     bloomEnabled: true,
@@ -25,9 +25,9 @@ export const QUALITY_PRESETS = {
   },
   ultra: {
     renderScale: 1.0,
-    maxDPR: 2.0,
-    rainCount: 48000,
-    reflectionScale: 0.68,
+    maxDPR: 1.5,
+    rainCount: 36000,
+    reflectionScale: 0.58,
     shadowSize: 2048,
     volumetrics: true,
     bloomEnabled: true,
@@ -39,8 +39,9 @@ export const QUALITY_PRESETS = {
 export async function createRenderer(container, qualityKey = 'high') {
   const hasWebGPU = typeof navigator !== 'undefined' && 'gpu' in navigator;
 
+  // Disable redundant 4x HDR MSAA since PostProcessing runs full-screen FXAA — huge WebGPU framerate boost!
   const renderer = new THREE.WebGPURenderer({
-    antialias: true,
+    antialias: false,
     powerPreference: 'high-performance',
     forceWebGL: false
   });

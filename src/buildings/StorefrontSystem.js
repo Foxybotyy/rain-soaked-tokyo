@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { createVendingCabinetMaterial } from '../road/SidewalkMaterial.js';
 
+const _sharedSignFrameMats = new Map();
+
 /**
  * Helper: Illuminated Japanese signboard box with physical steel frame thickness & mounting brackets
  */
@@ -11,7 +13,11 @@ export function createSignBox(tex, width, height, depth, {
   doubleSided = false
 } = {}) {
   const group = new THREE.Group();
-  const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.48, metalness: 0.58 });
+  let frameMat = _sharedSignFrameMats.get(frameColor);
+  if (!frameMat) {
+    frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.48, metalness: 0.58 });
+    _sharedSignFrameMats.set(frameColor, frameMat);
+  }
   const faceMat = new THREE.MeshStandardMaterial({
     map: tex,
     emissiveMap: tex,
@@ -174,31 +180,6 @@ export class StorefrontSystem {
       metalness: 0.04
     });
 
-    // Glossy UV-mapped Japanese PET bottles & aluminum beverage cans (8 authentic drinks — rich readable labels!)
-    const drinkTex = this.assets.getVendingTexture('drink_labels.jpg');
-    const drinkMat = new THREE.MeshPhysicalMaterial({
-      map: drinkTex,
-      emissiveMap: drinkTex,
-      emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.36, // Crisp interior showcase shelf lighting on each bottle & can label!
-      roughness: 0.24,
-      metalness: 0.12,
-      clearcoat: 0.52,
-      clearcoatRoughness: 0.16,
-      envMapIntensity: 0.65
-    });
-
-    // Backlit mid-deck payment console (glowing red ¥140 LED, blue Suica/IC touch-pad, green 1000円 bill guide!)
-    const consoleTex = this.assets.getVendingTexture('vm_console_panel.jpg');
-    const consoleMat = new THREE.MeshStandardMaterial({
-      map: consoleTex,
-      emissiveMap: consoleTex,
-      emissive: new THREE.Color(0xcce0ff),
-      emissiveIntensity: 0.34,
-      roughness: 0.28,
-      metalness: 0.12
-    });
-
     // Lower promotional graphic plate (white: 災害救援自販機 / Koenji address; blue: REFRESH & COFFEE!)
     const promoTex = this.assets.getVendingTexture(isBlueVariant ? 'vm_promo_blue.jpg' : 'vm_promo_white.jpg');
     const promoMat = new THREE.MeshPhysicalMaterial({
@@ -209,29 +190,42 @@ export class StorefrontSystem {
       clearcoatRoughness: 0.24
     });
 
-    // Crystal-clear anti-reflective vending showcase glass so 30 3D bottles & price rails shine sharply without haze!
-    const vmGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xdcebf8,
-      roughness: 0.06,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.14,
-      ior: 1.50,
-      reflectivity: 0.55,
-      depthWrite: false
-    });
-
-    // Shared high-realism metallic, rubber, LED & button materials
-    const trimMat    = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.42, metalness: 0.72 });
-    const chromeMat  = new THREE.MeshPhysicalMaterial({ color: 0xbac0c8, roughness: 0.20, metalness: 0.92, clearcoat: 0.25 });
-    const rubberMat  = new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.86, metalness: 0.02 });
-    const darkIntMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.88, metalness: 0.08 });
-    const ledBarMat  = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, emissive: 0xe6f2ff, emissiveIntensity: 1.75, roughness: 0.12 });
-    const btnColdMat = new THREE.MeshStandardMaterial({ color: 0x1874e8, emissive: 0x2498ff, emissiveIntensity: 1.65, roughness: 0.18 });
-    const btnHotMat  = new THREE.MeshStandardMaterial({ color: 0xe8321c, emissive: 0xff4622, emissiveIntensity: 1.65, roughness: 0.18 });
-    const btnSoldMat = new THREE.MeshStandardMaterial({ color: 0xff220c, emissive: 0xff2a10, emissiveIntensity: 2.2, roughness: 0.16 });
-    const icGlowMat  = new THREE.MeshStandardMaterial({ color: 0x2682f2, emissive: 0x3ba6ff, emissiveIntensity: 1.5, roughness: 0.18 });
-    const grnLedMat  = new THREE.MeshStandardMaterial({ color: 0x1ee656, emissive: 0x26ff66, emissiveIntensity: 2.0, roughness: 0.16 });
+    // Shared high-realism metallic, rubber, glass, LED & button materials (reused across all vending machines for 1-draw batching!)
+    if (!this._vmShared) {
+      this._vmShared = {
+        vmGlassMat: new THREE.MeshPhysicalMaterial({
+          color: 0xdcebf8, roughness: 0.06, metalness: 0.0, transparent: true, opacity: 0.14, ior: 1.50, reflectivity: 0.55, depthWrite: false
+        }),
+        trimMat:    new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.42, metalness: 0.72 }),
+        chromeMat:  new THREE.MeshPhysicalMaterial({ color: 0xbac0c8, roughness: 0.20, metalness: 0.92, clearcoat: 0.25 }),
+        rubberMat:  new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.86, metalness: 0.02 }),
+        darkIntMat: new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.88, metalness: 0.08 }),
+        ledBarMat:  new THREE.MeshStandardMaterial({ color: 0xf4f9ff, emissive: 0xe6f2ff, emissiveIntensity: 1.75, roughness: 0.12 }),
+        btnColdMat: new THREE.MeshStandardMaterial({ color: 0x1874e8, emissive: 0x2498ff, emissiveIntensity: 1.65, roughness: 0.18 }),
+        btnHotMat:  new THREE.MeshStandardMaterial({ color: 0xe8321c, emissive: 0xff4622, emissiveIntensity: 1.65, roughness: 0.18 }),
+        btnSoldMat: new THREE.MeshStandardMaterial({ color: 0xff220c, emissive: 0xff2a10, emissiveIntensity: 2.2, roughness: 0.16 }),
+        icGlowMat:  new THREE.MeshStandardMaterial({ color: 0x2682f2, emissive: 0x3ba6ff, emissiveIntensity: 1.5, roughness: 0.18 }),
+        grnLedMat:  new THREE.MeshStandardMaterial({ color: 0x1ee656, emissive: 0x26ff66, emissiveIntensity: 2.0, roughness: 0.16 }),
+        drinkMat:   new THREE.MeshPhysicalMaterial({
+          map: this.assets.getVendingTexture('drink_labels.jpg'),
+          emissiveMap: this.assets.getVendingTexture('drink_labels.jpg'),
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.36,
+          roughness: 0.24, metalness: 0.12, clearcoat: 0.52, clearcoatRoughness: 0.16, envMapIntensity: 0.65
+        }),
+        consoleMat: new THREE.MeshStandardMaterial({
+          map: this.assets.getVendingTexture('vm_console_panel.jpg'),
+          emissiveMap: this.assets.getVendingTexture('vm_console_panel.jpg'),
+          emissive: new THREE.Color(0xcce0ff),
+          emissiveIntensity: 0.34,
+          roughness: 0.28, metalness: 0.12
+        })
+      };
+    }
+    const {
+      vmGlassMat, trimMat, chromeMat, rubberMat, darkIntMat,
+      ledBarMat, btnColdMat, btnHotMat, btnSoldMat, icGlowMat, grnLedMat, drinkMat, consoleMat
+    } = this._vmShared;
 
     vm.traverse((ch) => {
       if (!ch.isMesh || !ch.material) return;
