@@ -33,6 +33,26 @@ export function batchStaticGroups(scene, rootObjects) {
     return false;
   };
 
+  // Deduplicate identical plain untextured MeshStandardMaterials across separate GLB kits for max draw-call merging!
+  const matSigKey = (m) => {
+    if (
+      m.type === 'MeshStandardMaterial' &&
+      !m.isNodeMaterial &&
+      !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap && !m.aoMap &&
+      !m.transparent && m.side === THREE.FrontSide
+    ) {
+      const c = m.color ? m.color.getHexString() : '000000';
+      const e = m.emissive ? m.emissive.getHexString() : '000000';
+      const ei = (m.emissiveIntensity || 0).toFixed(2);
+      const r = (m.roughness ?? 0.5).toFixed(2);
+      const mt = (m.metalness ?? 0.0).toFixed(2);
+      return `std:${c}:${e}:${ei}:${r}:${mt}`;
+    }
+    return `uuid:${m.uuid}`;
+  };
+
+  const tmpPos = new THREE.Vector3();
+
   for (const root of rootObjects) {
     if (!root) continue;
     root.traverse((obj) => {
@@ -53,12 +73,16 @@ export function batchStaticGroups(scene, rootObjects) {
       // Skip geometries with morph targets
       if (obj.geometry.morphAttributes && Object.keys(obj.geometry.morphAttributes).length > 0) return;
 
-      const key = `${obj.material.uuid}|${obj.castShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}|${obj.renderOrder || 0}`;
+      // Only meshes inside the active foreground/midground shadow range need shadow casting
+      tmpPos.setFromMatrixPosition(obj.matrixWorld);
+      const effectiveCastShadow = Boolean(obj.castShadow) && tmpPos.z > -58 && tmpPos.z < 18;
+
+      const key = `${matSigKey(obj.material)}|${effectiveCastShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}|${obj.renderOrder || 0}`;
       let bucket = buckets.get(key);
       if (!bucket) {
         bucket = {
           material: obj.material,
-          castShadow: obj.castShadow,
+          castShadow: effectiveCastShadow,
           receiveShadow: obj.receiveShadow,
           renderOrder: obj.renderOrder || 0,
           meshes: []

@@ -239,29 +239,17 @@ async function bootstrap() {
   let frameIndex = 0;
   let fpsFrames = 0;
   let fpsTimer = 0;
+  let workMsAccum = 0;
+  let prevTotalCalls = 0;
   let currentFps = 60;
   app.getFPS = () => currentFps;
 
   renderer.setAnimationLoop(() => {
-    const now = performance.now();
-    const dt = Math.min(0.05, (now - lastTime) * 0.001);
-    lastTime = now;
+    const frameStart = performance.now();
+    const dt = Math.min(0.05, (frameStart - lastTime) * 0.001);
+    lastTime = frameStart;
     elapsed += dt;
     frameIndex++;
-
-    // Live FPS & GPU draw-call telemetry in Settings drawer (updates once per second)
-    fpsFrames++;
-    fpsTimer += dt;
-    if (fpsTimer >= 1.0) {
-      currentFps = Math.round(fpsFrames / fpsTimer);
-      fpsFrames = 0;
-      fpsTimer = 0;
-      if (metaEl) {
-        const calls = renderer.info && renderer.info.render ? renderer.info.render.drawCalls || renderer.info.render.calls || 0 : 0;
-        const trisK = renderer.info && renderer.info.render ? Math.round((renderer.info.render.triangles || 0) / 1000) : 0;
-        metaEl.textContent = `${backendLabel} · ${currentFps} FPS · ${calls} draws · ${trisK}k tris (merged ${batchStats.sourceMeshCount}→${batchStats.mergedDrawCalls})`;
-      }
-    }
 
     // Smart Shadow Caching: refresh shadows at ~10Hz for moving pedestrians while saving 83% shadow GPU cost!
     if (frameIndex % 6 === 0) {
@@ -297,6 +285,26 @@ async function bootstrap() {
 
     // 6. Render via Native WebGPU RenderPipeline
     post.render();
+
+    // Live FPS, per-frame draw calls & CPU/submit ms telemetry (updates once per second)
+    workMsAccum += performance.now() - frameStart;
+    fpsFrames++;
+    fpsTimer += dt;
+    if (fpsTimer >= 1.0) {
+      currentFps = Math.round(fpsFrames / fpsTimer);
+      const avgMs = (workMsAccum / fpsFrames).toFixed(1);
+      const totalCalls = renderer.info && renderer.info.render
+        ? (renderer.info.render.drawCalls || renderer.info.render.calls || 0)
+        : 0;
+      const callsPerFrame = Math.max(0, Math.round((totalCalls - prevTotalCalls) / fpsFrames));
+      prevTotalCalls = totalCalls;
+      fpsFrames = 0;
+      fpsTimer = 0;
+      workMsAccum = 0;
+      if (metaEl) {
+        metaEl.textContent = `${backendLabel} · ${currentFps} FPS (${avgMs}ms) · ~${callsPerFrame} draws/f (merged ${batchStats.sourceMeshCount}→${batchStats.mergedDrawCalls})`;
+      }
+    }
   });
 }
 
