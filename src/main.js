@@ -233,14 +233,18 @@ async function bootstrap() {
   roadReflections.syncTaps();
   ui.finishLoading(backendLabel, isWebGPU);
 
+  // Count total remaining live renderable meshes in the entire scene after batching
+  let liveMeshCount = 0;
+  scene.traverse((o) => { if (o.isMesh || o.isSprite) liveMeshCount++; });
+
   const metaEl = document.getElementById('renderer-meta');
   let lastTime = performance.now();
   let elapsed = 0;
   let frameIndex = 0;
   let fpsFrames = 0;
   let fpsTimer = 0;
-  let workMsAccum = 0;
-  let prevTotalCalls = 0;
+  let updMsAccum = 0;
+  let rndMsAccum = 0;
   let currentFps = 60;
   app.getFPS = () => currentFps;
 
@@ -283,21 +287,30 @@ async function bootstrap() {
     // 5. Sync Multi-Tap Anisotropic Reflection Nodes to live Reflector RenderTarget
     roadReflections.syncTaps();
 
+    const beforeRender = performance.now();
+
     // 6. Render via Native WebGPU RenderPipeline
     post.render();
 
-    // Live FPS & CPU/WebGPU submit ms telemetry (updates once per second)
-    workMsAccum += performance.now() - frameStart;
-    fpsFrames++;
-    fpsTimer += dt;
-    if (fpsTimer >= 1.0) {
-      currentFps = Math.round(fpsFrames / fpsTimer);
-      const avgMs = (workMsAccum / fpsFrames).toFixed(1);
-      fpsFrames = 0;
-      fpsTimer = 0;
-      workMsAccum = 0;
-      if (metaEl) {
-        metaEl.textContent = `${backendLabel} · ${currentFps} FPS (${avgMs}ms) · merged ${batchStats.sourceMeshCount}→${batchStats.mergedDrawCalls} (pruned ${batchStats.prunedNodes})`;
+    const frameEnd = performance.now();
+
+    // Steady-state FPS & update/render ms telemetry (skips initial warmup frames so shader compiles don't skew FPS!)
+    if (frameIndex > 15) {
+      updMsAccum += beforeRender - frameStart;
+      rndMsAccum += frameEnd - beforeRender;
+      fpsFrames++;
+      fpsTimer += dt;
+      if (fpsTimer >= 1.0) {
+        currentFps = Math.round(fpsFrames / fpsTimer);
+        const avgUpd = (updMsAccum / fpsFrames).toFixed(1);
+        const avgRnd = (rndMsAccum / fpsFrames).toFixed(1);
+        fpsFrames = 0;
+        fpsTimer = 0;
+        updMsAccum = 0;
+        rndMsAccum = 0;
+        if (metaEl) {
+          metaEl.textContent = `${backendLabel} · ${currentFps} FPS (upd ${avgUpd}ms + rnd ${avgRnd}ms) · ${liveMeshCount} meshes (merged ${batchStats.sourceMeshCount}→${batchStats.mergedDrawCalls})`;
+        }
       }
     }
   });

@@ -196,18 +196,27 @@ export class BuildingFactory {
           detailedRooms: zMax > -48.0
         });
       } else {
-        // Distant LOD 2 recessed window frames + emissive warm/cool occupancy panes
+        // Distant LOD 2 recessed window panes sharing 3 cached materials (collapses 300+ draw calls -> 3!)
+        if (!this._distPaneMats) {
+          const texW = this.lib.assets.getSignage('window_warm.jpg');
+          const texC = this.lib.assets.getSignage('window_lit.jpg');
+          const texD = this.lib.assets.getSignage('window_dark.jpg');
+          this._distPaneMats = {
+            warm: new THREE.MeshStandardMaterial({
+              map: texW, emissiveMap: texW, emissive: new THREE.Color(0xffb25e), emissiveIntensity: 0.68, roughness: 0.22
+            }),
+            cool: new THREE.MeshStandardMaterial({
+              map: texC, emissiveMap: texC, emissive: new THREE.Color(0xd2e4f8), emissiveIntensity: 0.68, roughness: 0.22
+            }),
+            dark: new THREE.MeshStandardMaterial({
+              map: texD, roughness: 0.28
+            })
+          };
+        }
         for (const win of floorWindows) {
           const isWarm = win.occupancy === 'warm' || win.occupancy === 'curtainWarm';
           const isCool = win.occupancy === 'cool' || win.occupancy === 'tv';
-          const paneTex = this.lib.assets.getSignage(isWarm ? 'window_warm.jpg' : (isCool ? 'window_lit.jpg' : 'window_dark.jpg'));
-          const paneMat = new THREE.MeshStandardMaterial({
-            map: paneTex,
-            emissiveMap: (isWarm || isCool) ? paneTex : null,
-            emissive: new THREE.Color(isWarm ? 0xffb25e : (isCool ? 0xd2e4f8 : 0x000000)),
-            emissiveIntensity: (isWarm || isCool) ? 0.68 : 0.0,
-            roughness: 0.22
-          });
+          const paneMat = isWarm ? this._distPaneMats.warm : (isCool ? this._distPaneMats.cool : this._distPaneMats.dark);
           const p = new THREE.Mesh(new THREE.PlaneGeometry(win.w, win.h), paneMat);
           p.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
           p.position.set(facadeX + inward * 0.04, yBot + upperFloorH * 0.52, win.z);

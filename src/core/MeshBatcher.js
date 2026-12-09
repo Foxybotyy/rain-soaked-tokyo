@@ -33,13 +33,12 @@ export function batchStaticGroups(scene, rootObjects) {
     return false;
   };
 
-  // Deduplicate identical plain untextured Standard/Physical materials across separate GLB kits for max merging!
+  // Deduplicate identical Standard/Physical/Basic materials (including textured ones!) across all GLB kits & loops!
   const matSigKey = (m) => {
     if (
-      (m.type === 'MeshStandardMaterial' || m.type === 'MeshPhysicalMaterial') &&
+      (m.type === 'MeshStandardMaterial' || m.type === 'MeshPhysicalMaterial' || m.type === 'MeshBasicMaterial') &&
       !m.isNodeMaterial &&
-      !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap && !m.aoMap &&
-      !m.transparent && m.side === THREE.FrontSide
+      !m.roughnessMap && !m.metalnessMap && !m.aoMap && !m.alphaMap
     ) {
       const c = m.color ? m.color.getHexString() : '000000';
       const e = m.emissive ? m.emissive.getHexString() : '000000';
@@ -47,12 +46,17 @@ export function batchStaticGroups(scene, rootObjects) {
       const r = (m.roughness ?? 0.5).toFixed(2);
       const mt = (m.metalness ?? 0.0).toFixed(2);
       const cc = (m.clearcoat ?? 0.0).toFixed(2);
-      return `${m.type}:${c}:${e}:${ei}:${r}:${mt}:${cc}`;
+      const op = (m.opacity ?? 1.0).toFixed(2);
+      const mapId = m.map ? m.map.uuid : '-';
+      const emId = m.emissiveMap ? m.emissiveMap.uuid : '-';
+      const nId = m.normalMap ? m.normalMap.uuid : '-';
+      return `${m.type}:${c}:${e}:${ei}:${r}:${mt}:${cc}:${op}:${m.transparent ? 1 : 0}:${m.depthWrite ? 1 : 0}:${m.side}:${mapId}:${emId}:${nId}`;
     }
     return `uuid:${m.uuid}`;
   };
 
   const tmpPos = new THREE.Vector3();
+  const tmpScale = new THREE.Vector3();
 
   for (const root of rootObjects) {
     if (!root) continue;
@@ -74,9 +78,14 @@ export function batchStaticGroups(scene, rootObjects) {
       // Skip geometries with morph targets
       if (obj.geometry.morphAttributes && Object.keys(obj.geometry.morphAttributes).length > 0) return;
 
-      // Only meshes inside active foreground/midground shadow range need shadow casting
+      // Only sizable foreground/midground meshes need real-time shadow casting (skips 1cm bolts/cans/handles!)
       tmpPos.setFromMatrixPosition(obj.matrixWorld);
-      const effectiveCastShadow = Boolean(obj.castShadow) && tmpPos.z > -52 && tmpPos.z < 16;
+      tmpScale.setFromMatrixScale(obj.matrixWorld);
+      if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+      const approxRadius = (obj.geometry.boundingSphere ? obj.geometry.boundingSphere.radius : 1.0) *
+        Math.max(Math.abs(tmpScale.x), Math.abs(tmpScale.y), Math.abs(tmpScale.z));
+      const effectiveCastShadow = Boolean(obj.castShadow) && !obj.material.transparent &&
+        approxRadius > 0.28 && tmpPos.z > -38 && tmpPos.z < 12;
       // Unify receiveShadow = true on opaque materials so buckets don't split unnecessarily!
       const effectiveRecvShadow = obj.material.transparent ? Boolean(obj.receiveShadow) : true;
 
