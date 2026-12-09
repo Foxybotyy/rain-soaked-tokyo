@@ -6,6 +6,7 @@ import { createWetMetalMaterial } from './materials/WetMetalMaterial.js';
 import { createCeramicTileMaterial } from './materials/CeramicTileMaterial.js';
 import { createBrickWallMaterial } from './materials/BrickWallMaterial.js';
 import { createArchitecturalGlassMaterial } from './materials/ArchitecturalGlassMaterial.js';
+import { createACUnitMaterial } from './materials/SignAndPropMaterials.js';
 import { createNorenMaterial, createPaperLanternMaterial } from '../materials/WetGlass.js';
 
 /**
@@ -120,8 +121,32 @@ export class ArchitectureLibrary {
     this.materials.darkMetal = new THREE.MeshStandardMaterial({ color: 0x1a1b1e, roughness: 0.44, metalness: 0.78 });
     this.materials.rustMetal = new THREE.MeshStandardMaterial({ color: 0x2e231d, roughness: 0.66, metalness: 0.62 });
     this.materials.pipePVC = new THREE.MeshStandardMaterial({ color: 0x3f4144, roughness: 0.46, metalness: 0.18 });
+    this.materials.slimDuctPVC = new THREE.MeshPhysicalMaterial({ color: 0x9b968a, roughness: 0.48, metalness: 0.04, clearcoat: 0.22, clearcoatRoughness: 0.26 });
     this.materials.roofMembrane = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.88, metalness: 0.08 });
     this.materials.norenRamen = createNorenMaterial(this.assets.getSignage('noren_ramen.jpg'), this.sharedU);
+
+    // Ultra-realistic shared A/C condenser unit materials (100% batchable across all buildings!)
+    const acPBR = pbr('brushed_concrete_03') || conc6;
+    const acDecalTex = this.assets.getPropTexture('ac_brand_panel.jpg', false);
+    this.materials.acCase = createACUnitMaterial(acPBR, this.sharedU);
+    this.materials.acBrandDecal = new THREE.MeshPhysicalMaterial({
+      map: acDecalTex, roughness: 0.38, metalness: 0.06, clearcoat: 0.28, clearcoatRoughness: 0.22
+    });
+    this.materials.acFins = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.42, metalness: 0.88 });
+    this.materials.acGrille = new THREE.MeshStandardMaterial({ color: 0x1c1e21, roughness: 0.44, metalness: 0.56 });
+    this.materials.acBlade = new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.36, metalness: 0.12 });
+    this.materials.acPipeWrap = new THREE.MeshStandardMaterial({ color: 0xc2bcb0, roughness: 0.72, metalness: 0.0 });
+    this.materials.acDrain = new THREE.MeshStandardMaterial({ color: 0x868882, roughness: 0.58, metalness: 0.02 });
+    this.materials.acBrass = new THREE.MeshStandardMaterial({ color: 0xb68d3a, roughness: 0.28, metalness: 0.92 });
+    this.materials.acRubber = new THREE.MeshStandardMaterial({ color: 0x121315, roughness: 0.88, metalness: 0.0 });
+    this.materials.acInterior = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.86, metalness: 0.15 });
+
+    // Shared pleated Chochin lantern cap/rain-dome hardware materials
+    this.materials.lanternLacquer = new THREE.MeshPhysicalMaterial({ color: 0x14100e, roughness: 0.22, metalness: 0.12, clearcoat: 0.65, clearcoatRoughness: 0.14 });
+    this.materials.lanternBrass = new THREE.MeshStandardMaterial({ color: 0xc2953a, roughness: 0.26, metalness: 0.92 });
+    this.materials.lanternRainDome = new THREE.MeshPhysicalMaterial({
+      color: 0xdce4ec, roughness: 0.10, metalness: 0.0, transparent: true, opacity: 0.26, ior: 1.48, clearcoat: 0.85, clearcoatRoughness: 0.08, depthWrite: false
+    });
   }
 
   /**
@@ -154,16 +179,31 @@ export class ArchitectureLibrary {
   }
 
   /**
-   * Clones an animated Blender outdoor A/C condenser unit & registers smooth spinning blades!
+   * Clones an ultra-realistic Blender outdoor A/C condenser unit, upgrades all semantic material slots
+   * to shared TSL weathered enamel / crisp Japanese spec decal / metallic fins, and registers spinning fan blades!
    */
   cloneAnimatedAC(worldScene, speed = 5.5) {
     const ac = this.assets.getModelPart('ac_unit');
     if (!ac) return null;
     const blades = [];
     ac.traverse((ch) => {
-      if (ch.isMesh && ch.name.includes('AC_Blade')) {
+      if (!ch.isMesh) return;
+      if (ch.name.includes('AC_Blade')) {
         blades.push(ch);
       }
+      if (!ch.material) return;
+      const mn = ch.material.name || '';
+      if (mn.includes('AC_Case')) ch.material = this.materials.acCase;
+      else if (mn.includes('AC_BrandDecal') || ch.name.includes('AC_BrandPlate')) ch.material = this.materials.acBrandDecal;
+      else if (mn.includes('AC_HeatFins')) ch.material = this.materials.acFins;
+      else if (mn.includes('AC_Grille')) ch.material = this.materials.acGrille;
+      else if (mn.includes('AC_BladeMat')) ch.material = this.materials.acBlade;
+      else if (mn.includes('AC_PipeWrap')) ch.material = this.materials.acPipeWrap;
+      else if (mn.includes('AC_DrainHose')) ch.material = this.materials.acDrain;
+      else if (mn.includes('AC_BrassValve')) ch.material = this.materials.acBrass;
+      else if (mn.includes('AC_RubberFoot')) ch.material = this.materials.acRubber;
+      else if (mn.includes('AC_Interior')) ch.material = this.materials.acInterior;
+      else if (mn.includes('AC_Fastener')) ch.material = this.materials.galvanized;
     });
     if (blades.length > 0 && speed > 0) {
       const fanPivot = new THREE.Group();

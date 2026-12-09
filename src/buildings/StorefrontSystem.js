@@ -1,46 +1,89 @@
 import * as THREE from 'three/webgpu';
 import { createVendingCabinetMaterial } from '../road/SidewalkMaterial.js';
+import { createBacklitSignMaterial } from './materials/SignAndPropMaterials.js';
 
 const _sharedSignFrameMats = new Map();
+const _sharedSignTrimMat = new THREE.MeshPhysicalMaterial({
+  color: 0x383b40, roughness: 0.38, metalness: 0.82, clearcoat: 0.25, clearcoatRoughness: 0.22
+});
+const _sharedSignConduitMat = new THREE.MeshStandardMaterial({ color: 0x4c5156, roughness: 0.46, metalness: 0.78 });
 
 /**
- * Helper: Illuminated Japanese signboard box with physical steel frame thickness & mounting brackets
+ * Helper: Ultra-Realistic 3D Extruded Aluminum Illuminated Japanese Wall Lightbox / Blade Sign
+ * Features:
+ *  - Recessed backlit acrylic face using TSL fluorescent tube banding + perimeter vignette + wet clearcoat
+ *  - 4 separate 3D beveled anodized aluminum perimeter bezel rails overhanging the acrylic face
+ *  - Top overhanging steel rain-drip cap flashing + rear galvanized electrical conduit & junction box!
  */
 export function createSignBox(tex, width, height, depth, {
   emissiveColor = 0xffffff,
   emissiveIntensity = 1.2,
   frameColor = 0x22201e,
-  doubleSided = false
+  doubleSided = false,
+  wetnessUniforms = null
 } = {}) {
   const group = new THREE.Group();
   let frameMat = _sharedSignFrameMats.get(frameColor);
   if (!frameMat) {
-    frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.48, metalness: 0.58 });
+    frameMat = new THREE.MeshPhysicalMaterial({
+      color: frameColor, roughness: 0.44, metalness: 0.64, clearcoat: 0.24, clearcoatRoughness: 0.26
+    });
     _sharedSignFrameMats.set(frameColor, frameMat);
   }
-  const faceMat = new THREE.MeshStandardMaterial({
-    map: tex,
-    emissiveMap: tex,
-    emissive: new THREE.Color(emissiveColor),
+
+  const faceMat = createBacklitSignMaterial(tex, wetnessUniforms, {
+    emissiveColor,
     emissiveIntensity,
-    roughness: 0.30,
-    metalness: 0.04
+    verticalTubes: height > width * 1.35
   });
 
+  // 1. Main sheet-metal sign cabinet enclosure
   const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), frameMat);
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
 
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.05, height - 0.05), faceMat);
-  front.position.z = depth * 0.5 + 0.003;
-  group.add(front);
+  // 2. Top overhanging rain-drip cap flashing (sheds Tokyo rain cleanly past the acrylic face!)
+  const dripCap = new THREE.Mesh(new THREE.BoxGeometry(width + 0.04, 0.022, depth + 0.055), _sharedSignTrimMat);
+  dripCap.position.set(0, height * 0.5 + 0.011, doubleSided ? 0 : 0.02);
+  group.add(dripCap);
 
+  // Helper to stamp a recessed acrylic face framed by 4 protruding 3D aluminum bezel rails!
+  const rimT = Math.min(0.036, Math.min(width, height) * 0.065);
+  const rimD = 0.024;
+  const addFramedFace = (zSign) => {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(width - rimT * 1.6, height - rimT * 1.6), faceMat);
+    face.position.z = zSign * (depth * 0.5 + 0.004);
+    if (zSign < 0) face.rotation.y = Math.PI;
+    group.add(face);
+
+    const railZ = zSign * (depth * 0.5 + rimD * 0.42);
+    const railTop = new THREE.Mesh(new THREE.BoxGeometry(width + 0.008, rimT, rimD), _sharedSignTrimMat);
+    railTop.position.set(0, height * 0.5 - rimT * 0.45, railZ);
+    group.add(railTop);
+    const railBot = new THREE.Mesh(new THREE.BoxGeometry(width + 0.008, rimT, rimD), _sharedSignTrimMat);
+    railBot.position.set(0, -height * 0.5 + rimT * 0.45, railZ);
+    group.add(railBot);
+    const railL = new THREE.Mesh(new THREE.BoxGeometry(rimT, height - rimT * 1.6, rimD), _sharedSignTrimMat);
+    railL.position.set(-width * 0.5 + rimT * 0.45, 0, railZ);
+    group.add(railL);
+    const railR = new THREE.Mesh(new THREE.BoxGeometry(rimT, height - rimT * 1.6, rimD), _sharedSignTrimMat);
+    railR.position.set(width * 0.5 - rimT * 0.45, 0, railZ);
+    group.add(railR);
+  };
+
+  addFramedFace(+1);
   if (doubleSided) {
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.05, height - 0.05), faceMat);
-    back.position.z = -depth * 0.5 - 0.003;
-    back.rotation.y = Math.PI;
-    group.add(back);
+    addFramedFace(-1);
+  } else {
+    // Wall-mounted electrical junction box & galvanized power conduit stub tucked cleanly on top edge!
+    const jBox = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.055, 0.055), _sharedSignConduitMat);
+    jBox.position.set(-width * 0.34, height * 0.5 + 0.036, -depth * 0.25);
+    group.add(jBox);
+    const cond = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 6), _sharedSignConduitMat);
+    cond.rotation.x = Math.PI / 2;
+    cond.position.set(-width * 0.34, height * 0.5 + 0.038, -depth * 0.5 - 0.08);
+    group.add(cond);
   }
   return group;
 }
@@ -120,14 +163,26 @@ export class StorefrontSystem {
     this.sharedU = sharedWetnessUniforms;
   }
 
-  placeChochinLantern(parent, texFile, pos, { glowColor = 0xffc676, intensity = 1.48, scale = 1.0, rotY = 0 } = {}) {
-    const lantern = this.assets.getModelPart('ramen_interior_kit', 'ChochinLantern');
+  placeChochinLantern(parent, texFile, pos, { glowColor = 0xffc676, intensity = 1.55, scale = 1.0, rotY = 0 } = {}) {
+    const lantern = this.assets.getModelPart('chochin_lantern', 'ChochinLantern')
+      || this.assets.getModelPart('ramen_interior_kit', 'ChochinLantern');
     if (!lantern) return null;
     const paperMat = this.lib.createLanternMat(texFile, glowColor, intensity);
     lantern.traverse((ch) => {
-      if (ch.isMesh && (ch.name.includes('Chochin_Body') || (ch.material && ch.material.name.includes('Lantern_Paper')))) {
+      if (!ch.isMesh) return;
+      const mn = ch.material ? (ch.material.name || '') : '';
+      if (ch.name.includes('Chochin_Body') || mn.includes('Lantern_Paper')) {
         ch.material = paperMat;
         ch.castShadow = false;
+      } else if (mn.includes('Lantern_BlackCap')) {
+        ch.material = this.lib.materials.lanternLacquer;
+      } else if (mn.includes('Lantern_BrassRing')) {
+        ch.material = this.lib.materials.lanternBrass;
+      } else if (mn.includes('Lantern_RainDome')) {
+        ch.material = this.lib.materials.lanternRainDome;
+        ch.castShadow = false;
+      } else if (mn.includes('Lantern_IronBail')) {
+        ch.material = this.lib.materials.darkMetal;
       }
     });
     lantern.position.copy(pos);
@@ -136,16 +191,19 @@ export class StorefrontSystem {
     lantern.userData.noBatch = true;
     parent.add(lantern);
 
-    // Electrical wire cord connecting top of lantern cleanly up into the eave soffit!
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.48, 6), this.lib.materials.darkMetal);
-    cord.position.set(pos.x, pos.y + 0.48, pos.z);
+    // Braided electrical cord + ceramic eave ceiling rosette connecting lantern cleanly up into the soffit!
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.36, 6), this.lib.materials.darkMetal);
+    cord.position.set(pos.x, pos.y + 0.54, pos.z);
     parent.add(cord);
+    const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.036, 0.022, 12), this.lib.materials.lanternLacquer);
+    rosette.position.set(pos.x, pos.y + 0.71, pos.z);
+    parent.add(rosette);
 
     const phase = pos.z * 0.9 + pos.x * 1.4;
     this.world.updatables.push((t, wind) => {
-      const amp = 0.018 + wind * 0.045;
-      lantern.rotation.z = Math.sin(t * 1.6 + phase) * amp;
-      lantern.rotation.x = Math.cos(t * 1.2 + phase * 1.3) * amp * 0.45;
+      const amp = 0.016 + wind * 0.042;
+      lantern.rotation.z = Math.sin(t * 1.55 + phase) * amp;
+      lantern.rotation.x = Math.cos(t * 1.15 + phase * 1.3) * amp * 0.45;
     });
     return lantern;
   }
@@ -355,7 +413,8 @@ export class StorefrontSystem {
     const menuBox = createSignBox(this.assets.getSignage('aframe_ramen.jpg'), 0.66, 0.88, 0.14, {
       emissiveColor: 0xffd7a0,
       emissiveIntensity: 0.70,
-      frameColor: 0x2b1a0e
+      frameColor: 0x2b1a0e,
+      wetnessUniforms: this.sharedU
     });
     menuBox.rotation.y = Math.PI / 2;
     menuBox.position.set(facadeX + 0.15, 1.48, -2.68);
@@ -419,7 +478,7 @@ export class StorefrontSystem {
     });
 
     const heroSign = createSignBox(this.assets.getSignage('sign_ramen_hero.jpg'), 1.28, 1.26, 0.16, {
-      emissiveColor: 0xffd292, emissiveIntensity: 0.56, frameColor: 0x261a12
+      emissiveColor: 0xffd292, emissiveIntensity: 0.62, frameColor: 0x261a12, wetnessUniforms: this.sharedU
     });
     heroSign.rotation.y = Math.PI / 2;
     heroSign.position.set(facadeX + 0.14, 3.84, -4.15);
@@ -570,21 +629,34 @@ export class StorefrontSystem {
           new THREE.Vector3(fx + 0.72, 2.12, lz), { glowColor: 0xff6228, intensity: 1.85, scale: 0.92, rotY: Math.PI * 0.45 });
       });
 
-      const hSign = createSignBox(this.assets.getSignage('hsign_yakitori.jpg'), 3.6, 0.86, 0.16, { emissiveColor: 0xffc27e, emissiveIntensity: 0.88 });
+      const hSign = createSignBox(this.assets.getSignage('hsign_yakitori.jpg'), 3.6, 0.86, 0.16, {
+        emissiveColor: 0xffc27e, emissiveIntensity: 0.88, wetnessUniforms: this.sharedU
+      });
       hSign.rotation.y = Math.PI / 2;
       hSign.position.set(fx + 0.14, 3.60, zMid);
       g.add(hSign);
 
-      const vSign = createSignBox(this.assets.getSignage('vsign_yakitori.jpg'), 0.68, 2.05, 0.22, { emissiveColor: 0xff944a, emissiveIntensity: 1.35, doubleSided: true });
+      const vSign = createSignBox(this.assets.getSignage('vsign_yakitori.jpg'), 0.68, 2.05, 0.22, {
+        emissiveColor: 0xff944a, emissiveIntensity: 1.35, doubleSided: true, wetnessUniforms: this.sharedU
+      });
       vSign.position.set(fx + 0.64, 5.45, -16.75);
       g.add(vSign);
-      for (const by of [4.85, 6.05]) {
-        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.07, 0.07), this.lib.materials.darkMetal);
-        brk.position.set(fx + 0.18, by, -16.75);
+      for (const by of [4.72, 6.18]) {
+        const wallFlange = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.24, 0.16), this.lib.materials.rustMetal);
+        wallFlange.position.set(fx + 0.02, by, -16.75);
+        g.add(wallFlange);
+        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.055, 0.055), this.lib.materials.galvanized);
+        brk.position.set(fx + 0.22, by, -16.75);
         g.add(brk);
+        const gusset = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.032, 0.032), this.lib.materials.rustMetal);
+        gusset.position.set(fx + 0.14, by - 0.10, -16.75);
+        gusset.rotation.z = 0.62;
+        g.add(gusset);
       }
 
-      const stand = createSignBox(this.assets.getSignage('stand_izakaya.jpg'), 0.54, 0.94, 0.22, { emissiveColor: 0xffe4cc, emissiveIntensity: 0.68, doubleSided: true });
+      const stand = createSignBox(this.assets.getSignage('stand_izakaya.jpg'), 0.54, 0.94, 0.22, {
+        emissiveColor: 0xffe4cc, emissiveIntensity: 0.68, doubleSided: true, wetnessUniforms: this.sharedU
+      });
       stand.position.set(-2.55, 0.56, -16.65);
       stand.rotation.y = 0.22;
       g.add(stand);
@@ -730,7 +802,8 @@ export class StorefrontSystem {
       if (shop.hSign) {
         const hs = createSignBox(this.assets.getSignage(shop.hSign), Math.min(shop.len - 0.8, 3.8), 0.78, 0.16, {
           emissiveColor: isCool ? 0xe6f4ff : 0xffd49e,
-          emissiveIntensity: 1.25
+          emissiveIntensity: 1.25,
+          wetnessUniforms: this.sharedU
         });
         hs.rotation.y = faceRot;
         hs.position.set(fx + inward * 0.12, 3.52, shop.z);
@@ -741,13 +814,21 @@ export class StorefrontSystem {
         const vs = createSignBox(this.assets.getSignage(shop.vSign), 0.66, 2.05, 0.22, {
           emissiveColor: shop.vCol || 0xffe4be,
           emissiveIntensity: 1.38,
-          doubleSided: true
+          doubleSided: true,
+          wetnessUniforms: this.sharedU
         });
-        vs.position.set(fx + inward * 0.62, 5.75 + (idx % 3) * 0.45, shop.z + shop.len * 0.28);
+        const vsY = 5.75 + (idx % 3) * 0.45;
+        const vsZ = shop.z + shop.len * 0.28;
+        vs.position.set(fx + inward * 0.62, vsY, vsZ);
         g.add(vs);
-        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.06), this.lib.materials.darkMetal);
-        brk.position.set(fx + inward * 0.20, 6.2 + (idx % 3) * 0.45, shop.z + shop.len * 0.28);
-        g.add(brk);
+        for (const dy of [-0.66, 0.66]) {
+          const flange = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.20, 0.14), this.lib.materials.rustMetal);
+          flange.position.set(fx + inward * 0.02, vsY + dy, vsZ);
+          g.add(flange);
+          const brk = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.05, 0.05), this.lib.materials.galvanized);
+          brk.position.set(fx + inward * 0.22, vsY + dy, vsZ);
+          g.add(brk);
+        }
       }
 
       if (shop.lantern) {
@@ -789,7 +870,7 @@ export class StorefrontSystem {
     this.placeVendingMachine(g, { x: -2.98, z: -61.2, rotY: Math.PI / 2, bodyColor: 0xc82b24, displayTex: 'vm_display_blue.jpg', isHero: false });
 
     const rightStand = createSignBox(this.assets.getSignage('stand_izakaya.jpg'), 0.44, 0.76, 0.18, {
-      emissiveColor: 0xffebd2, emissiveIntensity: 0.95, doubleSided: true
+      emissiveColor: 0xffebd2, emissiveIntensity: 0.95, doubleSided: true, wetnessUniforms: this.sharedU
     });
     rightStand.position.set(2.58, 0.46, -11.4);
     rightStand.rotation.y = -0.25;

@@ -155,7 +155,7 @@ export class AssetManager {
           'poster_notice.jpg', 'poster_beer.jpg'
         ];
         const propTexList = [
-          'pole_sign_ad.jpg', 'pole_tepco_tag.jpg',
+          'pole_sign_ad.jpg', 'pole_tepco_tag.jpg', 'pole_hazard_band.jpg',
           'bin_recycle_front.jpg', 'bin_street_label.jpg'
         ];
         const vendingTexList = [
@@ -188,6 +188,11 @@ export class AssetManager {
               wrap: THREE.ClampToEdgeWrapping
             })
           ),
+          this.loadTexture('/assets/textures/props/ac_brand_panel.jpg', {
+            isColor: true,
+            wrap: THREE.ClampToEdgeWrapping,
+            flipY: false
+          }),
           ...vendingTexList.map((f) =>
             this.loadTexture(`/assets/textures/vending/${f}`, {
               isColor: true,
@@ -209,7 +214,7 @@ export class AssetManager {
           this.loadModel('utility_pole_kit', '/assets/street-props/utility_pole_kit.glb'),
           this.loadModel('props_kit', '/assets/street-props/props_kit.glb'),
           this.loadModel('ramen_interior_kit', '/assets/storefronts/ramen_interior_kit.glb'),
-          this.loadModel('pedestrian', '/assets/characters/pedestrian.glb')
+          this.loadModel('chochin_lantern', '/assets/storefronts/chochin_lantern.glb')
         ]);
       }}
     ];
@@ -233,8 +238,8 @@ export class AssetManager {
     return this.textures.get(`/assets/textures/buildings/${filename}|true|1x1|${THREE.ClampToEdgeWrapping}|true`);
   }
 
-  getPropTexture(filename) {
-    return this.textures.get(`/assets/textures/props/${filename}|true|1x1|${THREE.ClampToEdgeWrapping}|true`);
+  getPropTexture(filename, flipY = true) {
+    return this.textures.get(`/assets/textures/props/${filename}|true|1x1|${THREE.ClampToEdgeWrapping}|${flipY}`);
   }
 
   getVendingTexture(filename) {

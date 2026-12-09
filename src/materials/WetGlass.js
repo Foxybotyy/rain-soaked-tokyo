@@ -20,6 +20,7 @@ import {
   smoothstep,
   clamp,
   mix,
+  mx_noise_float,
   time
 } from 'three/tsl';
 
@@ -70,18 +71,23 @@ export function createWetGlassMaterial(wetnessUniforms, {
 }
 
 /**
- * TSL Glowing Translucent Japanese Paper Chochin Lantern Material
- * Simulates internal bulb core scattering, paper fibers, bamboo rib dimming, and warm view-dependent glow.
+ * TSL Ultra-Realistic Translucent Japanese Washi Paper Chochin Lantern Material (提灯)
+ * Features:
+ *  - Upright calligraphy UV orientation (ラーメン / 焼鳥 / 居酒屋)
+ *  - 14 synchronized horizontal internal bamboo-hoop shadow bands casting dark silhouettes through paper
+ *  - Multi-scale handmade washi mulberry paper fiber micro-grain
+ *  - Warm incandescent central filament core falloff (warm-white core -> rich amber/crimson caps!)
+ *  - Subtle rain-humidity patina darkening near bottom wooden rim & organic tungsten micro-breathing
  */
 export function createPaperLanternMaterial(lanternTex, {
   glowColor = 0xffb866,
   intensity = 2.6,
-  roughness = 0.65
+  roughness = 0.72
 } = {}) {
   const mat = new THREE.MeshStandardNodeMaterial({
     roughness,
     metalness: 0.0,
-    envMapIntensity: 0.2
+    envMapIntensity: 0.18
   });
 
   // Flip U and V so vertical Japanese calligraphy reads upright & left-to-right around the Blender glTF cylinder!
@@ -90,23 +96,45 @@ export function createPaperLanternMaterial(lanternTex, {
   const gCol = new THREE.Color(glowColor);
   const gVec = vec3(gCol.r, gCol.g, gCol.b);
 
-  // Keep black brush calligraphy strokes jet-black (only glowing translucent paper transmits internal bulb light!)
-  const paperTrans = clamp(dot(texNode.rgb, vec3(0.30, 0.59, 0.11)), 0.0, 1.0).pow(1.65);
+  // Keep black sumi-ink calligraphy strokes jet-black (only glowing washi transmits internal bulb light!)
+  const paperTrans = clamp(dot(texNode.rgb, vec3(0.30, 0.59, 0.11)), 0.0, 1.0).pow(1.70);
 
-  // Brighter subsurface core near middle of lantern, slightly softer toward top/bottom wooden caps
+  // 1. 14 synchronized horizontal internal bamboo-rib shadow bands (matches 14 physical 3D pleats!)
   const vCoord = uv().y;
-  const bulbFalloff = sin(vCoord.mul(3.14159)).pow(0.62).mul(0.52).add(0.52);
+  const ribPhase = fract(vCoord.mul(14.0));
+  const ribDist = ribPhase.min(float(1.0).sub(ribPhase));
+  const bambooShadow = smoothstep(0.0, 0.16, ribDist).mul(0.34).add(0.66);
 
-  // Subtle breathing warm tungsten micro-flicker (barely perceptible, organic)
-  const microPulse = sin(time.mul(3.1).add(positionWorld.z.mul(1.7))).mul(0.02).add(1.0);
+  // 2. Handmade mulberry washi paper fiber micro-grain
+  const fiberA = mx_noise_float(vec2(uv().x.mul(52.0), vCoord.mul(36.0)), 0.5, 0.5);
+  const fiberB = mx_noise_float(vec2(uv().x.mul(110.0).add(7.3), vCoord.mul(84.0)), 0.5, 0.5);
+  const washiGrain = mix(float(0.88), float(1.10), fiberA.mul(0.65).add(fiberB.mul(0.35)));
 
-  // Soft Fresnel edge thickening (paper looks slightly denser at grazing edges)
+  // 3. Internal tungsten filament core glow (brightest warm center, deeper amber/crimson at wood caps!)
+  const centerCore = sin(vCoord.mul(3.14159)).pow(0.75);
+  const bulbFalloff = centerCore.mul(0.65).add(0.38);
+  const warmShift = mix(gVec.mul(vec3(0.95, 0.62, 0.38)), gVec.mul(vec3(1.12, 1.04, 0.92)), centerCore);
+
+  // 4. Subtle bottom humidity/aging darkening & organic tungsten micro-breathing
+  const botPatina = smoothstep(0.0, 0.18, float(1.0).sub(vCoord)).mul(0.18).add(0.82);
+  const microPulse = sin(time.mul(2.8).add(positionWorld.z.mul(1.7))).mul(0.018).add(1.0);
+
+  // 5. Soft Fresnel grazing paper thickening
   const viewDir = normalize(cameraPosition.sub(positionWorld));
   const facing = clamp(dot(normalWorld, viewDir).abs(), 0.15, 1.0);
-  const translucency = pow(facing, 0.42).mul(0.45).add(0.58);
+  const translucency = pow(facing, 0.45).mul(0.42).add(0.60);
 
-  mat.colorNode = texNode.rgb;
-  mat.emissiveNode = texNode.rgb.mul(gVec).mul(intensity).mul(paperTrans).mul(bulbFalloff).mul(translucency).mul(microPulse);
+  mat.colorNode = texNode.rgb.mul(washiGrain).mul(bambooShadow).mul(botPatina);
+  mat.emissiveNode = texNode.rgb
+    .mul(warmShift)
+    .mul(intensity)
+    .mul(paperTrans)
+    .mul(bambooShadow)
+    .mul(washiGrain)
+    .mul(bulbFalloff)
+    .mul(translucency)
+    .mul(botPatina)
+    .mul(microPulse);
 
   return mat;
 }

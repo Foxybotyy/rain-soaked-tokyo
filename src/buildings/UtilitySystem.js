@@ -65,18 +65,36 @@ export class UtilitySystem {
     ac.rotation.y = faceRot;
     parent.add(ac);
 
-    // Twin steel L-brackets anchoring the condenser directly into the concrete/plaster facade!
+    // Twin galvanized steel wall L-brackets (クーラーキャッチャー) + bolted wall anchor plates + gusset struts!
+    const brkMat = this.lib.materials.galvanized || this.lib.materials.rustMetal;
     for (const dz of [-0.26, 0.26]) {
-      const horizArm = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.032, 0.042), this.lib.materials.rustMetal);
-      horizArm.position.set(facadeX + inward * 0.19, y - 0.015, z + dz);
+      const horizArm = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.036, 0.044), brkMat);
+      horizArm.position.set(facadeX + inward * 0.20, y - 0.014, z + dz);
       parent.add(horizArm);
-      const wallPlate = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.34, 0.048), this.lib.materials.rustMetal);
-      wallPlate.position.set(facadeX + inward * 0.015, y - 0.17, z + dz);
+      const wallPlate = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.38, 0.056), this.lib.materials.rustMetal);
+      wallPlate.position.set(facadeX + inward * 0.014, y - 0.18, z + dz);
       parent.add(wallPlate);
-      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, 0.028), this.lib.materials.rustMetal);
-      brace.position.set(facadeX + inward * 0.17, y - 0.16, z + dz);
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.026, 0.030), brkMat);
+      brace.position.set(facadeX + inward * 0.18, y - 0.16, z + dz);
       brace.rotation.z = inward * 0.72;
       parent.add(brace);
+    }
+
+    // Authentic Japanese weathered grey PVC wall slim-duct trunking (スリムダクト) + curved wall-entry boot hood!
+    const ductZ = z + (side === -1 ? -0.46 : 0.46);
+    const ductMat = this.lib.materials.slimDuctPVC || this.lib.materials.pipePVC;
+    const slimDuct = new THREE.Mesh(new THREE.BoxGeometry(0.068, 1.05, 0.078), ductMat);
+    slimDuct.position.set(facadeX + inward * 0.034, y + 0.88, ductZ);
+    parent.add(slimDuct);
+    // Wall entry hood cap at top of slim-duct where refrigerant lines pierce the facade!
+    const entryHood = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.13, 0.105), ductMat);
+    entryHood.position.set(facadeX + inward * 0.045, y + 1.42, ductZ);
+    parent.add(entryHood);
+    // Mounting saddle clamps securing the slim-duct to the concrete/brick wall
+    for (const dy of [0.55, 1.05]) {
+      const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.028, 0.096), this.lib.materials.darkMetal);
+      clamp.position.set(facadeX + inward * 0.038, y + dy, ductZ);
+      parent.add(clamp);
     }
   }
 

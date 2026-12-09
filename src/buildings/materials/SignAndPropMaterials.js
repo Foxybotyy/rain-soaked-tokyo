@@ -1,0 +1,203 @@
+import * as THREE from 'three/webgpu';
+import {
+  vec2,
+  vec3,
+  float,
+  texture,
+  normalMap,
+  positionWorld,
+  uv,
+  mix,
+  smoothstep,
+  clamp,
+  abs,
+  sin,
+  pow,
+  mx_fractal_noise_float,
+  mx_noise_float
+} from 'three/tsl';
+
+/**
+ * BacklitSignMaterial — Photorealistic Backlit Japanese Acrylic Lightbox Wall Sign Shader
+ *
+ * Real Tokyo illuminated signs NEVER glow with flat uniform brightness!
+ * Features:
+ *  - Internal twin/triple fluorescent tube luminance hot-bands behind translucent acrylic
+ *  - Authentic soft aluminum-frame perimeter shadow vignette around all 4 edges
+ *  - Weathered vertical rain grime streaks & dust accumulation along bottom frame edge
+ *  - Wet dielectric acrylic clearcoat reflections (catching streetlights & warm lanterns!)
+ *
+ * Texture budget: ONLY 1 sampled texture (signage map).
+ */
+export function createBacklitSignMaterial(signTex, wetnessUniforms, {
+  emissiveColor = 0xffffff,
+  emissiveIntensity = 1.2,
+  verticalTubes = false
+} = {}) {
+  const mat = new THREE.MeshPhysicalNodeMaterial({
+    metalness: 0.02,
+    roughness: 0.24,
+    ior: 1.49,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 0.72
+  });
+
+  const u = uv();
+  const sample = texture(signTex, u).rgb;
+  const eCol = new THREE.Color(emissiveColor);
+  const eVec = vec3(eCol.r, eCol.g, eCol.b);
+
+  // 1. Soft perimeter frame-lip vignette (internal light falls off softly right near aluminum rails!)
+  const edgeX = smoothstep(0.0, 0.09, u.x).mul(smoothstep(1.0, 0.91, u.x));
+  const edgeY = smoothstep(0.0, 0.09, u.y).mul(smoothstep(1.0, 0.91, u.y));
+  const frameVignette = mix(float(0.62), float(1.0), edgeX.mul(edgeY));
+
+  // 2. Subtle internal fluorescent tube hot-spot bands (2-3 tubes mounted behind diffuser!)
+  const tubeCoord = verticalTubes ? u.x : u.y;
+  const tubeWave = sin(tubeCoord.mul(9.4247)).abs(); // 3 soft bright bands across acrylic face
+  const tubeGlow = mix(float(0.84), float(1.14), pow(tubeWave, float(0.65)));
+
+  // 3. Weathered vertical rain grime streaks + settled dirt along bottom bezel lip (u.y -> 0)
+  const grimeN = mx_noise_float(vec2(u.x.mul(7.5).add(positionWorld.z.mul(0.8)), u.y.mul(1.4)), 0.5, 0.5);
+  const rainStreak = smoothstep(0.55, 0.90, grimeN).mul(0.18);
+  const botDust = float(1.0).sub(smoothstep(0.0, 0.14, u.y)).mul(0.24);
+  const dirtMask = clamp(rainStreak.add(botDust), 0.0, 0.34);
+
+  // 4. Aged acrylic slight roughness patina & wet rainwater clearcoat sheen
+  const uWet = wetnessUniforms ? wetnessUniforms.uWetness : float(0.8);
+  const col = sample.mul(float(1.0).sub(dirtMask));
+  const emissive = col.mul(eVec).mul(emissiveIntensity).mul(frameVignette).mul(tubeGlow);
+
+  mat.colorNode = col;
+  mat.emissiveNode = emissive;
+  mat.roughnessNode = clamp(float(0.26).add(dirtMask.mul(0.45)).sub(uWet.mul(0.10)), 0.08, 0.65);
+  mat.clearcoatNode = clamp(float(0.25).add(uWet.mul(0.60)).sub(dirtMask.mul(0.5)), 0.05, 0.88);
+  mat.clearcoatRoughnessNode = clamp(mix(float(0.26), float(0.08), uWet).add(dirtMask.mul(0.35)), 0.06, 0.48);
+
+  return mat;
+}
+
+/**
+ * ACUnitMaterial — Sun-Yellowed Weathered Japanese Outdoor A/C Condenser Enamel Shader
+ *
+ * Features aged ivory-beige sheet-metal patina, dark rainwater top-lid dirt streaks,
+ * subtle rust speckles along bottom/corner seams, and wet rain clearcoat highlights!
+ * Texture budget: ONLY 1 sampled texture (concretePBR.packedRAH for micro-grime/roughness).
+ */
+export function createACUnitMaterial(pbrSet, wetnessUniforms) {
+  const mat = new THREE.MeshPhysicalNodeMaterial({
+    metalness: 0.24,
+    roughness: 0.50,
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 0.62
+  });
+
+  const horiz = positionWorld.x.add(positionWorld.z);
+  const uvW = vec2(horiz.mul(1.8), positionWorld.y.mul(1.8));
+  const rah = texture(pbrSet.packedRAH || pbrSet.roughnessMap, uvW);
+  const uWet = wetnessUniforms.uWetness;
+
+  // Sun-aged Japanese outdoor condenser ivory-beige enamel (never sterile bright white!)
+  const baseIvory = vec3(0.74, 0.72, 0.66);
+  const grimePatch = mx_fractal_noise_float(uvW.mul(1.6).add(vec2(5.2, -3.1)), 2, 2.0, 0.5, 0.35).add(0.88);
+  const streakN = mx_noise_float(vec2(horiz.mul(9.0), positionWorld.y.mul(0.9)), 0.5, 0.5);
+  const rainStreak = smoothstep(0.52, 0.88, streakN).mul(0.28);
+
+  // Subtle corner/fastener rust speckling
+  const rustN = mx_noise_float(uvW.mul(4.5).add(vec2(17.3, 8.9)), 0.5, 0.5);
+  const rustSpot = smoothstep(0.76, 0.90, rustN).mul(0.45);
+
+  let col = baseIvory.mul(grimePatch).mul(float(1.0).sub(rainStreak));
+  col = mix(col, vec3(0.32, 0.16, 0.08), rustSpot);
+  col = col.mul(mix(float(1.0), float(0.78), uWet.mul(0.65)));
+
+  const finalRough = clamp(float(0.42).add(rah.r.mul(0.24)).add(rustSpot.mul(0.36)).sub(uWet.mul(0.14)), 0.16, 0.86);
+
+  mat.colorNode = col;
+  mat.roughnessNode = finalRough;
+  mat.clearcoatNode = clamp(float(0.12).add(uWet.mul(0.55)).sub(rustSpot.mul(0.5)), 0.04, 0.72);
+  mat.clearcoatRoughnessNode = clamp(mix(float(0.32), float(0.12), uWet).add(rustSpot.mul(0.3)), 0.08, 0.55);
+
+  return mat;
+}
+
+/**
+ * SpunPoleConcreteMaterial — Ultra-Realistic Japanese Spun-Cast Concrete Utility Pole Shader
+ *
+ * Features:
+ *  - Authentic spun-cast vertical concrete mold sheen & fine aggregate pores
+ *  - Dark vertical rainwater runoff streaks pouring beneath crossarms, transformers & steel clamp bands
+ *  - Sticky tape / peeled-flyer adhesive residue ghosts at pedestrian eye height (y = 1.0..2.1m)
+ *  - Heavy sidewalk rain-splashback grime & damp green-brown concrete base moss (y = 0..1.05m)
+ *  - Subtle stainless-strap rust runoff bleed beneath mounting bands
+ *
+ * Texture budget: ONLY 3 sampled textures (map, normalMap, packedRAH).
+ */
+export function createSpunPoleConcreteMaterial(polePBR, wetnessUniforms) {
+  const mat = new THREE.MeshPhysicalNodeMaterial({
+    metalness: 0.0,
+    roughness: 0.84,
+    ior: 1.38,
+    clearcoat: 0.0,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 0.44
+  });
+
+  const uWet = wetnessUniforms.uWetness;
+  const u = uv();
+  const uvPole = vec2(u.x.mul(1.6), u.y.mul(5.2));
+  const uvMicro = uvPole.mul(2.8);
+
+  const baseCol = texture(polePBR.map, uvPole).rgb.mul(vec3(0.58, 0.57, 0.54));
+  const rah = texture(polePBR.packedRAH || polePBR.roughnessMap, uvPole);
+  const rahMicro = texture(polePBR.packedRAH || polePBR.roughnessMap, uvMicro);
+
+  // 1. Vertical rainwater runoff streaks from upper crossarms & transformers
+  const py = positionWorld.y;
+  const streakN = mx_fractal_noise_float(vec2(u.x.mul(14.0).add(positionWorld.z), py.mul(0.28)), 2, 2.0, 0.5, 0.5).add(0.5);
+  const rainStreaks = smoothstep(0.42, 0.84, streakN).mul(0.46);
+
+  // 2. Peeled neighborhood flyer / adhesive tape ghosts at eye level (y = 1.05..2.05m)
+  const flyerBand = smoothstep(0.95, 1.15, py).mul(float(1.0).sub(smoothstep(1.95, 2.25, py)));
+  const flyerPatch = smoothstep(0.64, 0.82, mx_noise_float(vec2(u.x.mul(6.5), py.mul(2.4)), 0.5, 0.5))
+    .mul(flyerBand).mul(0.32);
+
+  // 3. Rust runoff bands dripping directly beneath steel strap rings (around y = 1.66, 2.64, 5.15, 7.45)
+  const rustN = smoothstep(0.60, 0.86, mx_noise_float(vec2(u.x.mul(9.0), py.mul(0.9)).add(vec2(13.1, -4.4)), 0.5, 0.5));
+  const rustBleed = rustN.mul(rainStreaks).mul(0.36);
+
+  // 4. Heavy street splashback capillary moisture & crevice base moss (y = 0..1.05m)
+  const botZone = float(1.0).sub(smoothstep(0.04, 1.10, py));
+  const splashN = mx_noise_float(vec2(u.x.mul(5.0), py.mul(3.5)), 0.35, 0.72);
+  const groundMoisture = clamp(botZone.mul(splashN), 0.0, 0.88);
+  const mossMask = botZone.mul(smoothstep(0.52, 0.82, mx_noise_float(uvPole.mul(1.8), 0.5, 0.5))).mul(0.45);
+
+  const poleWet = clamp(uWet.mul(0.66).add(groundMoisture.mul(0.58)).add(rainStreaks.mul(0.32)), 0.0, 0.90);
+
+  let col = baseCol;
+  col = mix(col, col.mul(vec3(1.16, 1.12, 1.04)), flyerPatch); // Faded pale glue/paper ghosts
+  col = col.mul(float(1.0).sub(rainStreaks.mul(0.46)));
+  col = mix(col, col.mul(vec3(0.72, 0.42, 0.24)), rustBleed);
+  col = mix(col, col.mul(vec3(0.44, 0.62, 0.34)), mossMask);
+  col = col.mul(mix(float(1.0), float(0.48), poleWet));
+
+  const dryR = clamp(mix(rah.r, rahMicro.r, 0.4).mul(0.30).add(0.68), 0.68, 0.96);
+  const wetR = clamp(dryR.mul(0.48), 0.26, 0.62);
+  const finalRough = mix(dryR, wetR, poleWet);
+
+  // UDN concrete pore normal blending
+  const n1 = texture(polePBR.normalMap, uvPole).xyz.mul(2.0).sub(1.0);
+  const n2 = texture(polePBR.normalMap, uvMicro).xyz.mul(2.0).sub(1.0);
+  const nComb = n1.add(vec3(n2.x.mul(0.42), n2.y.mul(0.42), 0.0)).normalize().mul(0.5).add(0.5);
+
+  mat.colorNode = col;
+  mat.roughnessNode = finalRough;
+  mat.clearcoatNode = smoothstep(0.35, 0.90, poleWet).mul(0.34);
+  mat.clearcoatRoughnessNode = mix(float(0.34), float(0.16), poleWet);
+  mat.normalNode = normalMap(nComb, vec2(1.35, 1.35));
+  mat.aoNode = rah.g;
+
+  return mat;
+}

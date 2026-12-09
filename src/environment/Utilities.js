@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { createWeatheredMaterial } from '../materials/WeatheredConcrete.js';
+import { createSpunPoleConcreteMaterial } from '../buildings/materials/SignAndPropMaterials.js';
 import { sampleRoadElevation } from '../road/RoadDamageSystem.js';
 
 /**
@@ -24,15 +24,7 @@ export function buildUtilities(worldScene, assetManager, lighting, wetnessUnifor
   group.name = 'UtilitiesAndCables';
 
   const polePBR = assetManager.pbrSets.get('concrete_wall_008|1x1') || assetManager.pbrSets.get('concrete_wall_006|1x1');
-  const poleConcreteMat = createWeatheredMaterial(polePBR, wetnessUniforms, {
-    tint: 0x767572,
-    uvScale: [1.0, 2.8],
-    roughnessBase: 0.88,
-    groundMoisture: 0.78,
-    rainStreaks: 0.44,
-    wetGloss: 0.46,
-    normalScale: 1.15
-  });
+  const poleConcreteMat = createSpunPoleConcreteMaterial(polePBR, wetnessUniforms);
 
   const bandStainlessMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.28, metalness: 0.88 });
   const stepGalvMat = new THREE.MeshStandardMaterial({ color: 0x45494e, roughness: 0.48, metalness: 0.82 });
@@ -66,6 +58,14 @@ export function buildUtilities(worldScene, assetManager, lighting, wetnessUnifor
     clearcoat: 0.25,
     side: THREE.DoubleSide
   });
+  const hazardTex = assetManager.getPropTexture('pole_hazard_band.jpg');
+  const hazardBandMat = new THREE.MeshPhysicalMaterial({
+    map: hazardTex,
+    roughness: 0.30,
+    metalness: 0.14,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.18
+  });
 
   // Pole blueprint along the 165m street (Hero Pole #1 Left & Hero Pole #2 Right match reference photo!)
   const poleSpecs = [
@@ -88,9 +88,10 @@ export function buildUtilities(worldScene, assetManager, lighting, wetnessUnifor
 
   const streetlightPositions = [];
 
-  // Pre-build reusable curved narrow metal pole-sign arc geometry (65° curved arc, NEVER squished full wrap!)
+  // Pre-build reusable curved narrow metal pole-sign arc, TEPCO tag & reflective waist hazard collar!
   const signArcGeo = new THREE.CylinderGeometry(0.184, 0.194, 1.12, 12, 1, true, -0.58, 1.16);
   const tagArcGeo = new THREE.CylinderGeometry(0.175, 0.180, 0.42, 10, 1, true, -0.42, 0.84);
+  const hazardCollarGeo = new THREE.CylinderGeometry(0.192, 0.196, 0.36, 18, 1, true);
   const strapRingGeo = new THREE.TorusGeometry(0.186, 0.0055, 6, 22);
   strapRingGeo.rotateX(Math.PI / 2);
 
@@ -144,11 +145,36 @@ export function buildUtilities(worldScene, assetManager, lighting, wetnessUnifor
         pGroup.add(band);
       }
 
-      // 3. Authentic Yellow/Black TEPCO Identification & High-Voltage Tag above sign plate!
+      // 3. Authentic Yellow/Black TEPCO Identification Tag + Reflective Waist-Height Safety Hazard Collar!
       const tagPlate = new THREE.Mesh(tagArcGeo, tepcoTagMat);
       tagPlate.position.y = 3.08;
       tagPlate.rotation.y = spec.side === -1 ? 1.15 : -1.15;
       pGroup.add(tagPlate);
+
+      // Iconic Tokyo narrow-alley reflective yellow/black "電柱注意" pole hazard sleeve at waist height!
+      if (spec.z > -42) {
+        const hazBand = new THREE.Mesh(hazardCollarGeo, hazardBandMat);
+        hazBand.position.y = 1.18;
+        hazBand.rotation.y = spec.side === -1 ? -Math.PI * 0.45 : Math.PI * 0.45;
+        pGroup.add(hazBand);
+        for (const hy of [1.00, 1.36]) {
+          const rH = THREE.MathUtils.lerp(0.198, 0.112, hy / poleH);
+          const hStrap = new THREE.Mesh(strapRingGeo, bandStainlessMat);
+          hStrap.scale.setScalar((rH + 0.007) / 0.186);
+          hStrap.position.y = hy;
+          pGroup.add(hStrap);
+        }
+      }
+
+      // 3B. Heavy Galvanized Steel Conduit Service Riser & Gooseneck Weatherhead on hero transformer poles!
+      if (spec.hasTransformer && spec.z > -42) {
+        const rw = assetManager.getModelPart('poles_and_bins', 'TEPCO_RiserWeatherhead');
+        if (rw) {
+          rw.position.set(spec.side * 0.175, 1.15, -0.08);
+          rw.rotation.y = spec.side === -1 ? -Math.PI / 2 : Math.PI / 2;
+          pGroup.add(rw);
+        }
+      }
 
       // 4. Vertical Green-Grey PVC Grounding Conduit Pipe running down the pole into the pavement!
       const gndAngle = spec.side === -1 ? -Math.PI * 0.65 : Math.PI * 0.65;
@@ -202,13 +228,22 @@ export function buildUtilities(worldScene, assetManager, lighting, wetnessUnifor
       }
     }
 
-    // 7. Double-Tier Detailed Blender TEPCO Galvanized Steel Crossarms + V-Braces + Porcelain Insulators & Fuse Cutouts!
+    // 7. Double-Tier Detailed Blender TEPCO Galvanized Steel Crossarms + Porcelain Dead-End Strain Insulators!
     for (const cy of [8.75, 9.75]) {
       const ca = assetManager.getModelPart('poles_and_bins', 'TEPCO_Crossarm')
         || assetManager.getModelPart('utility_pole_kit', 'Crossarm');
       if (ca) {
         ca.position.set(0, cy, 0);
         pGroup.add(ca);
+      }
+      if (isNear && spec.z > -42) {
+        for (const dx of [-0.72, 0.72]) {
+          const de = assetManager.getModelPart('poles_and_bins', 'TEPCO_DeadEndInsulator');
+          if (de) {
+            de.position.set(dx, cy + 0.02, 0.15);
+            pGroup.add(de);
+          }
+        }
       }
     }
 

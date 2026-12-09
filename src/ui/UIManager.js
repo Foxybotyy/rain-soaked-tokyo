@@ -180,9 +180,11 @@ export class UIManager {
       this.el.vSpeed.textContent = `${v.toFixed(2)} m/s`;
       this.app.fpControls.walkSpeed = v;
     });
-    this.el.tActivity.addEventListener('change', (e) => {
-      this.app.characters.setEnabled(e.target.checked);
-    });
+    if (this.el.tActivity) {
+      this.el.tActivity.addEventListener('change', (e) => {
+        if (this.app.characters) this.app.characters.setEnabled(e.target.checked);
+      });
+    }
     this.el.tAudio.addEventListener('change', (e) => {
       this.app.audio.unlock();
       this.app.audio.setEnabled(e.target.checked);
@@ -376,8 +378,8 @@ export class UIManager {
     this.el.sSpeed.value = 1.45;
     this.el.vSpeed.textContent = '1.45 m/s';
 
-    this.el.tActivity.checked = true;
-    this.app.characters.setEnabled(true);
+    if (this.el.tActivity) this.el.tActivity.checked = false;
+    if (this.app.characters) this.app.characters.setEnabled(false);
 
     this.app.post.setFilmGrain(0.020);
     this.app.post.setDepthOfField(0.0, 10.0);

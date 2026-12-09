@@ -234,19 +234,6 @@ export class InteriorSystem {
       }
     }
 
-    // Restrained warm chef silhouette preparing noodles behind the counter
-    const chef = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.18, 0.68, 6, 12),
-      new THREE.MeshStandardMaterial({ color: 0x1e1814, roughness: 0.85 })
-    );
-    chef.position.set(facadeX - 3.0, 1.18, zMid);
-    chef.userData.noBatch = true;
-    g.add(chef);
-    this.world.updatables.push((t) => {
-      chef.position.z = zMid + Math.sin(t * 0.40) * 0.82;
-      chef.position.y = 1.18 + Math.abs(Math.sin(t * 1.05)) * 0.025;
-    });
-
     parent.add(g);
     return g;
   }

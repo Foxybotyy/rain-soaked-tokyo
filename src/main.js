@@ -27,7 +27,6 @@ import { LightingSystem } from './systems/Lighting.js';
 import { RainSystem } from './systems/RainSystem.js';
 import { AtmosphereSystem } from './systems/Atmosphere.js';
 import { WeatherSystem } from './systems/WeatherSystem.js';
-import { CharacterSystem } from './systems/CharacterSystem.js';
 import { AudioSystem } from './systems/AudioSystem.js';
 import { PostProcessingSystem } from './systems/PostProcessing.js';
 import { buildUtilities } from './environment/Utilities.js';
@@ -169,12 +168,11 @@ async function bootstrap() {
   const rain = new RainSystem(worldScene, wetnessUniforms, qualityPreset.rainCount);
   const rainImpacts = new RainImpactSystem(worldScene, roadFieldTexture, rain.shelterData, wetnessUniforms);
   const atmosphere = new AtmosphereSystem(worldScene, wetnessUniforms, streetlightPositions);
-  const characters = new CharacterSystem(worldScene, assetManager, lighting, wetnessUniforms);
 
   app.rain = rain;
   app.rainImpacts = rainImpacts;
   app.atmosphere = atmosphere;
-  app.characters = characters;
+  app.characters = null;
 
   // 12. Native WebGPU RenderPipeline Post-Processing
   const post = new PostProcessingSystem(renderer, scene, camera, qualityPreset);
@@ -273,11 +271,10 @@ async function bootstrap() {
     cinematic.update(dt);
     lighting.update(camera, renderer);
 
-    // 4. GPU Rain, Road Impact Crowns, Atmosphere, Characters & Spatial Audio
+    // 4. GPU Rain, Road Impact Crowns, Atmosphere & Spatial Audio
     rain.update(camera, wState.rain, wState.wind);
     rainImpacts.update(camera);
     atmosphere.update(elapsed, wState.fog, wState.wind);
-    characters.update(dt, elapsed, wState);
     audio.update(dt, camera, wState);
 
     for (let i = 0; i < worldScene.updatables.length; i++) {

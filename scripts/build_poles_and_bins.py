@@ -246,17 +246,42 @@ def build_all():
     # Small grey automatic dusk-to-dawn photocell breaker box mounted just below bracket!
     add_box("SL_ControlBox", (0.12, 0.16, 0.22), loc=(-0.16, 0.08, -0.22), mat=m_tf_grey, bevel=0.006, parent=sl)
     add_cyl("SL_Photocell", 0.022, 0.035, segs=12, loc=(-0.16, 0.08, -0.095), mat=m_porc_white, parent=sl)
-    # Sweeping curved galvanized steel pipe bracket arm + diagonal under-strut!
+    # Sweeping curved galvanized steel pipe bracket arm + twin diagonal triangular under-braces!
     add_tube("SL_MainArm", [
         (0.16, 0, 0.08), (0.48, 0, 0.32), (0.98, 0, 0.52), (1.42, 0, 0.58), (1.68, 0, 0.56)
     ], radius=0.022, mat=m_galv, parent=sl)
-    add_tube("SL_UnderStrut", [(0.16, 0, -0.10), (0.78, 0, 0.42)], radius=0.012, mat=m_galv, parent=sl)
-    # Cast-aluminum Japanese streetlamp cobra housing with cooling fins & recessed glowing polycarbonate LED diffuser!
-    add_box("SL_HeadBody", (0.48, 0.21, 0.075), loc=(1.82, 0, 0.565), mat=m_lamp_body, bevel=0.016, parent=sl)
-    for rx in (1.68, 1.76, 1.84, 1.92):
-        add_box(f"SL_Fin_{rx:.2f}", (0.018, 0.17, 0.022), loc=(rx, 0, 0.605), mat=m_lamp_body, bevel=0.003, parent=sl)
-    add_box("SL_LensRim", (0.38, 0.16, 0.022), loc=(1.84, 0, 0.525), mat=m_rust, bevel=0.004, parent=sl)
-    add_box("SL_LensEmissive", (0.34, 0.13, 0.016), loc=(1.84, 0, 0.518), mat=m_lamp_lens, bevel=0.004, parent=sl)
+    add_tube("SL_UnderStrut", [(0.16, 0, -0.10), (0.82, 0, 0.44)], radius=0.012, mat=m_galv, parent=sl)
+    add_tube("SL_CollarBrace", [(0.48, 0, 0.12), (0.48, 0, 0.31)], radius=0.009, mat=m_galv, parent=sl)
+    # Cast-aluminum Japanese streetlamp cobra housing with deep heat-sink fins, top photocell sensor & multi-LED optic array!
+    add_box("SL_HeadBody", (0.52, 0.22, 0.072), loc=(1.84, 0, 0.568), mat=m_lamp_body, bevel=0.016, parent=sl)
+    add_cyl("SL_TopSensor", 0.022, 0.036, segs=12, loc=(1.74, 0, 0.620), mat=m_porc_white, bevel=0.004, parent=sl)
+    for rx in (1.66, 1.72, 1.78, 1.84, 1.90, 1.96, 2.02):
+        add_box(f"SL_Fin_{rx:.2f}", (0.012, 0.18, 0.024), loc=(rx, 0, 0.608), mat=m_lamp_body, bevel=0.002, parent=sl)
+    add_box("SL_LensRim", (0.42, 0.175, 0.024), loc=(1.86, 0, 0.526), mat=m_rust, bevel=0.004, parent=sl)
+    # 6 distinct glowing high-output COB LED emitter modules recessed inside aluminum bezel!
+    for ix in (-0.11, 0.0, 0.11):
+        for iy in (-0.032, 0.032):
+            add_box(f"SL_LEDChip_{ix}_{iy}", (0.088, 0.050, 0.012), loc=(1.86 + ix, iy, 0.517), mat=m_lamp_lens, bevel=0.002, parent=sl)
+    # Thin outer protective glass diffuser skirt
+    add_box("SL_LensEmissive", (0.38, 0.145, 0.008), loc=(1.86, 0, 0.514), mat=m_lamp_lens, bevel=0.002, parent=sl)
+
+    # ============================================================
+    # 3B. TEPCO RIBBED BROWN PORCELAIN DEAD-END STRAIN INSULATOR + RISER WEATHERHEAD!
+    # ============================================================
+    de = bpy.data.objects.new("TEPCO_DeadEndInsulator", None)
+    bpy.context.collection.objects.link(de)
+    add_box("DE_Clevis", (0.042, 0.06, 0.038), loc=(0, 0, 0), mat=m_galv, bevel=0.003, parent=de)
+    for dy in (0.06, 0.12, 0.18):
+        add_cyl(f"DE_Disc_{dy}", 0.048, 0.028, segs=14, loc=(0, dy, 0), rot=(math.pi/2, 0, 0), mat=m_porc_brown, bevel=0.005, parent=de)
+    add_cyl("DE_Rod", 0.012, 0.24, segs=8, loc=(0, 0.12, 0), rot=(math.pi/2, 0, 0), mat=m_galv, parent=de)
+    add_box("DE_Clamp", (0.032, 0.075, 0.032), loc=(0, 0.24, 0), mat=m_rust, bevel=0.003, parent=de)
+
+    rw = bpy.data.objects.new("TEPCO_RiserWeatherhead", None)
+    bpy.context.collection.objects.link(rw)
+    add_tube("RW_Conduit", [(0, 0, 0), (0, 0, 3.85), (0, -0.06, 4.02), (0, -0.14, 3.94)], radius=0.024, mat=m_galv, parent=rw)
+    add_cyl("RW_Cap", 0.042, 0.055, segs=12, loc=(0, -0.14, 3.92), rot=(0.4, 0, 0), mat=m_rust, bevel=0.004, parent=rw)
+    for cz in (0.55, 1.55, 2.55, 3.55):
+        add_box(f"RW_Strap_{cz}", (0.068, 0.055, 0.026), loc=(0, 0.022, cz), mat=m_galv, bevel=0.002, parent=rw)
 
     # ============================================================
     # 4. ICONIC JAPANESE COILED FIBER-OPTIC RESERVE LOOP + NTT SPLICE CLOSURE + WIRE RACK
