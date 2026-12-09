@@ -1,0 +1,436 @@
+import { WEATHER_PRESETS } from '../systems/WeatherSystem.js';
+
+export class UIManager {
+  constructor(app) {
+    this.app = app;
+    this.uiHidden = false;
+    this.settingsOpen = false;
+    this.mode = 'walk'; // 'walk' | 'cinematic' | 'photo'
+
+    this._cacheDOM();
+    this._bindControls();
+    this._bindKeyboard();
+    this._setupTouchJoystick();
+  }
+
+  _cacheDOM() {
+    this.el = {
+      loading: document.getElementById('loading-overlay'),
+      loadingBar: document.getElementById('loading-bar-fill'),
+      loadingStatus: document.getElementById('loading-status'),
+      compatBanner: document.getElementById('compat-banner'),
+      hint: document.getElementById('controls-hint'),
+      hudCorner: document.getElementById('hud-corner'),
+      settingsPanel: document.getElementById('settings-panel'),
+      photoPanel: document.getElementById('photo-panel'),
+      btnAudio: document.getElementById('btn-audio'),
+      btnModePill: document.getElementById('btn-mode-pill'),
+      btnSettingsToggle: document.getElementById('btn-settings-toggle'),
+      btnSettingsClose: document.getElementById('btn-settings-close'),
+      weatherButtons: document.querySelectorAll('#weather-presets button'),
+      modeButtons: document.querySelectorAll('#camera-modes button'),
+      qualityButtons: document.querySelectorAll('#quality-presets button'),
+      rendererMeta: document.getElementById('renderer-meta'),
+      // Sliders
+      sRain: document.getElementById('slider-rain'),
+      vRain: document.getElementById('val-rain'),
+      sWet: document.getElementById('slider-wetness'),
+      vWet: document.getElementById('val-wetness'),
+      sFog: document.getElementById('slider-fog'),
+      vFog: document.getElementById('val-fog'),
+      sWind: document.getElementById('slider-wind'),
+      vWind: document.getElementById('val-wind'),
+      sExp: document.getElementById('slider-exposure'),
+      vExp: document.getElementById('val-exposure'),
+      sSpeed: document.getElementById('slider-speed'),
+      vSpeed: document.getElementById('val-speed'),
+      sVol: document.getElementById('slider-volume'),
+      vVol: document.getElementById('val-volume'),
+      tActivity: document.getElementById('toggle-activity'),
+      tAudio: document.getElementById('toggle-audio'),
+      // Actions
+      btnFullscreen: document.getElementById('btn-fullscreen'),
+      btnScreenshot: document.getElementById('btn-screenshot'),
+      btnHideUI: document.getElementById('btn-hide-ui'),
+      btnReset: document.getElementById('btn-reset'),
+      // Photography mode controls
+      pFov: document.getElementById('photo-fov'),
+      vpFov: document.getElementById('val-photo-fov'),
+      pExp: document.getElementById('photo-exp'),
+      vpExp: document.getElementById('val-photo-exp'),
+      pHeight: document.getElementById('photo-height'),
+      vpHeight: document.getElementById('val-photo-height'),
+      pDof: document.getElementById('photo-dof'),
+      vpDof: document.getElementById('val-photo-dof'),
+      pFocus: document.getElementById('photo-focus'),
+      vpFocus: document.getElementById('val-photo-focus'),
+      pGrain: document.getElementById('photo-grain'),
+      vpGrain: document.getElementById('val-photo-grain'),
+      btnPhotoExit: document.getElementById('btn-photo-exit'),
+      btnPhotoCapture: document.getElementById('btn-photo-capture'),
+      btnPhotoHide: document.getElementById('btn-photo-hide'),
+      // Touch
+      touchControls: document.getElementById('touch-controls'),
+      joyBase: document.getElementById('touch-joystick-base'),
+      joyKnob: document.getElementById('touch-joystick-knob')
+    };
+  }
+
+  setLoadingProgress(pct, label) {
+    if (this.el.loadingBar) this.el.loadingBar.style.width = `${Math.round(pct * 100)}%`;
+    if (this.el.loadingStatus && label) this.el.loadingStatus.textContent = label;
+  }
+
+  finishLoading(backendLabel, isWebGPU) {
+    this.setLoadingProgress(1, 'Ready');
+    if (this.el.rendererMeta) {
+      this.el.rendererMeta.textContent = `${backendLabel} · Three.js r187`;
+    }
+    if (!isWebGPU && this.el.compatBanner) {
+      this.el.compatBanner.textContent = 'WebGPU not detected — running in reduced-quality WebGL2 compatibility mode.';
+      this.el.compatBanner.classList.remove('hidden');
+    }
+
+    setTimeout(() => {
+      this.el.loading.classList.add('fade-out');
+      this.el.hudCorner.classList.remove('hidden');
+      this.el.hint.classList.remove('hidden');
+      if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+        this.el.touchControls.classList.remove('hidden');
+      }
+      setTimeout(() => this.el.loading.classList.add('hidden'), 900);
+      // Gradually fade out first-entry movement instructions
+      setTimeout(() => this.el.hint.classList.add('faded'), 8500);
+    }, 250);
+  }
+
+  _bindControls() {
+    this.el.btnSettingsToggle.addEventListener('click', () => this.toggleSettings());
+    this.el.btnSettingsClose.addEventListener('click', () => this.toggleSettings(false));
+
+    this.el.btnAudio.addEventListener('click', () => {
+      this.app.audio.unlock();
+      const next = !this.app.audio.enabled;
+      this.app.audio.setEnabled(next);
+      this.el.tAudio.checked = next;
+      this.el.btnAudio.classList.toggle('muted', !next);
+    });
+
+    this.el.btnModePill.addEventListener('click', () => {
+      const order = ['walk', 'cinematic', 'photo'];
+      const next = order[(order.indexOf(this.mode) + 1) % order.length];
+      this.setCameraMode(next);
+    });
+
+    // Weather presets
+    this.el.weatherButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.weather;
+        this.app.weather.setPreset(key);
+        this.el.weatherButtons.forEach((b) => b.classList.toggle('active', b === btn));
+        const p = WEATHER_PRESETS[key];
+        if (p) this._syncWeatherSliders(p.rain, p.wetness, p.fog, p.wind);
+      });
+    });
+
+    // Camera modes
+    this.el.modeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => this.setCameraMode(btn.dataset.mode));
+    });
+
+    // Graphics quality
+    this.el.qualityButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const q = btn.dataset.quality;
+        this.el.qualityButtons.forEach((b) => b.classList.toggle('active', b === btn));
+        this.app.setQuality(q);
+      });
+    });
+
+    // Atmosphere & surface sliders
+    this.el.sRain.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vRain.textContent = `${Math.round(v * 100)}%`;
+      this.app.weather.setManualParam('rain', v);
+    });
+    this.el.sWet.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vWet.textContent = `${Math.round(v * 100)}%`;
+      this.app.weather.setManualParam('wetness', v);
+    });
+    this.el.sFog.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vFog.textContent = `${Math.round(v * 100)}%`;
+      this.app.weather.setManualParam('fog', v);
+    });
+    this.el.sWind.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vWind.textContent = `${Math.round(v * 100)}%`;
+      this.app.weather.setManualParam('wind', v);
+    });
+    this.el.sExp.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vExp.textContent = v.toFixed(2);
+      this.app.renderer.toneMappingExposure = v;
+      this.el.pExp.value = v;
+      this.el.vpExp.textContent = v.toFixed(2);
+    });
+    this.el.sSpeed.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vSpeed.textContent = `${v.toFixed(2)} m/s`;
+      this.app.fpControls.walkSpeed = v;
+    });
+    this.el.tActivity.addEventListener('change', (e) => {
+      this.app.characters.setEnabled(e.target.checked);
+    });
+    this.el.tAudio.addEventListener('change', (e) => {
+      this.app.audio.unlock();
+      this.app.audio.setEnabled(e.target.checked);
+      this.el.btnAudio.classList.toggle('muted', !e.target.checked);
+    });
+    this.el.sVol.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vVol.textContent = `${Math.round(v * 100)}%`;
+      this.app.audio.unlock();
+      this.app.audio.setVolume(v);
+    });
+
+    // Utility buttons
+    this.el.btnFullscreen.addEventListener('click', () => this.toggleFullscreen());
+    this.el.btnScreenshot.addEventListener('click', () => this.app.photoMode.captureScreenshot());
+    this.el.btnHideUI.addEventListener('click', () => this.toggleHideUI());
+    this.el.btnReset.addEventListener('click', () => this.resetDefaults());
+
+    // Photography panel controls
+    this.el.pFov.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vpFov.textContent = `${Math.round(v)}°`;
+      this.app.photoMode.setFOV(v);
+    });
+    this.el.pExp.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vpExp.textContent = v.toFixed(2);
+      this.app.photoMode.setExposure(v);
+      this.el.sExp.value = v;
+      this.el.vExp.textContent = v.toFixed(2);
+    });
+    this.el.pHeight.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vpHeight.textContent = `${v.toFixed(2)} m`;
+      this.app.photoMode.setHeight(v);
+    });
+    this.el.pDof.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vpDof.textContent = v.toFixed(2);
+      this.app.photoMode.setDOF(v, parseFloat(this.el.pFocus.value));
+    });
+    this.el.pFocus.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vpFocus.textContent = `${v.toFixed(1)} m`;
+      this.app.photoMode.setDOF(parseFloat(this.el.pDof.value), v);
+    });
+    this.el.pGrain.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      this.el.vpGrain.textContent = v.toFixed(3);
+      this.app.photoMode.setFilmGrain(v);
+    });
+    this.el.btnPhotoExit.addEventListener('click', () => this.setCameraMode('walk'));
+    this.el.btnPhotoCapture.addEventListener('click', () => this.app.photoMode.captureScreenshot());
+    this.el.btnPhotoHide.addEventListener('click', () => this.toggleHideUI());
+  }
+
+  _bindKeyboard() {
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.code === 'KeyH') {
+        this.toggleHideUI();
+      } else if (e.code === 'KeyP') {
+        this.setCameraMode(this.mode === 'photo' ? 'walk' : 'photo');
+      } else if (e.code === 'KeyC') {
+        this.setCameraMode(this.mode === 'cinematic' ? 'walk' : 'cinematic');
+      } else if (e.code === 'KeyF') {
+        this.toggleFullscreen();
+      } else if (e.code === 'Tab') {
+        e.preventDefault();
+        this.toggleSettings();
+      } else if (e.code === 'Digit1') {
+        this.setCameraMode('walk');
+        this.app.fpControls.resetToReference();
+      } else if (e.code === 'Digit2') {
+        // Close-up of Hero Ramen Shop ("暁"), dual vending machines & foreground puddles
+        this.setCameraMode('walk');
+        this.app.camera.position.set(0.35, 1.48, -1.2);
+        this.app.camera.lookAt(-2.9, 1.55, -7.2);
+        this.app.fpControls.syncAnglesFromCamera();
+      } else if (e.code === 'Digit3') {
+        // Low-angle wet asphalt & puddle reflection study
+        this.setCameraMode('walk');
+        this.app.camera.position.set(0.52, 0.52, 1.2);
+        this.app.camera.lookAt(-0.85, 1.35, -18.0);
+        this.app.fpControls.syncAnglesFromCamera();
+      } else if (e.code === 'Digit4') {
+        // Midground Yakitori Izakaya lanterns & walkable Left Side Alley
+        this.setCameraMode('walk');
+        this.app.camera.position.set(0.55, 1.66, -12.5);
+        this.app.camera.lookAt(-3.6, 1.85, -18.8);
+        this.app.fpControls.syncAnglesFromCamera();
+      } else if (e.code === 'Digit5') {
+        // 30cm extreme ground-level macro inspection (pothole, sunken Tokyo manhole, 4K aggregate, puddle edge & open grate!)
+        this.setCameraMode('walk');
+        this.app.camera.position.set(0.32, 0.32, -0.45);
+        this.app.camera.lookAt(-0.18, 0.02, -4.2);
+        this.app.fpControls.syncAnglesFromCamera();
+      } else if (e.code === 'Digit6') {
+        // Close-up of open-slotted cast-iron drainage grate, beveled curb, concrete joints & wet leaves!
+        this.setCameraMode('walk');
+        this.app.camera.position.set(1.55, 0.58, -0.65);
+        this.app.camera.lookAt(2.38, -0.02, -2.15);
+        this.app.fpControls.syncAnglesFromCamera();
+      } else if (e.code === 'Digit7') {
+        // Upper architectural inspection: recessed 3D windows, balconies, A/C brackets, exhaust ducts & rooftops!
+        this.setCameraMode('walk');
+        this.app.camera.position.set(1.65, 2.35, -3.5);
+        this.app.camera.lookAt(-3.35, 5.4, -12.5);
+        this.app.fpControls.syncAnglesFromCamera();
+      }
+    });
+  }
+
+  _syncWeatherSliders(rain, wet, fog, wind) {
+    this.el.sRain.value = rain;
+    this.el.vRain.textContent = `${Math.round(rain * 100)}%`;
+    this.el.sWet.value = wet;
+    this.el.vWet.textContent = `${Math.round(wet * 100)}%`;
+    this.el.sFog.value = fog;
+    this.el.vFog.textContent = `${Math.round(fog * 100)}%`;
+    this.el.sWind.value = wind;
+    this.el.vWind.textContent = `${Math.round(wind * 100)}%`;
+  }
+
+  toggleSettings(force) {
+    this.settingsOpen = force !== undefined ? force : !this.settingsOpen;
+    if (this.settingsOpen && this.mode === 'photo') {
+      this.el.photoPanel.classList.add('hidden');
+    } else if (!this.settingsOpen && this.mode === 'photo' && !this.uiHidden) {
+      this.el.photoPanel.classList.remove('hidden');
+    }
+    this.el.settingsPanel.classList.toggle('hidden', !this.settingsOpen || this.uiHidden);
+  }
+
+  toggleHideUI() {
+    this.uiHidden = !this.uiHidden;
+    this.el.hudCorner.classList.toggle('hidden', this.uiHidden);
+    this.el.settingsPanel.classList.toggle('hidden', this.uiHidden || !this.settingsOpen);
+    this.el.photoPanel.classList.toggle('hidden', this.uiHidden || this.mode !== 'photo' || this.settingsOpen);
+  }
+
+  toggleFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
+  setCameraMode(nextMode) {
+    if (this.mode === 'photo') this.app.photoMode.exit();
+    if (this.mode === 'cinematic') this.app.cinematic.stop();
+
+    this.mode = nextMode;
+    this.el.modeButtons.forEach((b) => b.classList.toggle('active', b.dataset.mode === nextMode));
+    const labels = { walk: 'Walk', cinematic: 'Cinematic', photo: 'Photo' };
+    this.el.btnModePill.textContent = labels[nextMode] || 'Walk';
+
+    if (nextMode === 'walk') {
+      this.app.fpControls.enabled = true;
+      this.app.fpControls.syncAnglesFromCamera();
+      this.el.photoPanel.classList.add('hidden');
+    } else if (nextMode === 'cinematic') {
+      this.app.fpControls.enabled = false;
+      this.app.cinematic.start();
+      this.el.photoPanel.classList.add('hidden');
+    } else if (nextMode === 'photo') {
+      this.app.fpControls.enabled = false;
+      this.app.photoMode.enter();
+      this.settingsOpen = false;
+      this.el.settingsPanel.classList.add('hidden');
+      this.el.pHeight.value = this.app.camera.position.y.toFixed(2);
+      this.el.vpHeight.textContent = `${this.app.camera.position.y.toFixed(2)} m`;
+      this.el.pFov.value = Math.round(this.app.camera.fov);
+      this.el.vpFov.textContent = `${Math.round(this.app.camera.fov)}°`;
+      if (!this.uiHidden) this.el.photoPanel.classList.remove('hidden');
+    }
+  }
+
+  resetDefaults() {
+    const def = WEATHER_PRESETS.afterRain;
+    this.app.weather.setPreset('afterRain');
+    this.el.weatherButtons.forEach((b) => b.classList.toggle('active', b.dataset.weather === 'afterRain'));
+    this._syncWeatherSliders(def.rain, def.wetness, def.fog, def.wind);
+
+    this.app.renderer.toneMappingExposure = 1.05;
+    this.el.sExp.value = 1.05;
+    this.el.vExp.textContent = '1.05';
+
+    this.app.fpControls.walkSpeed = 1.45;
+    this.el.sSpeed.value = 1.45;
+    this.el.vSpeed.textContent = '1.45 m/s';
+
+    this.el.tActivity.checked = true;
+    this.app.characters.setEnabled(true);
+
+    this.app.post.setFilmGrain(0.020);
+    this.app.post.setDepthOfField(0.0, 10.0);
+
+    this.setCameraMode('walk');
+    this.app.fpControls.resetToReference();
+  }
+
+  _setupTouchJoystick() {
+    const base = this.el.joyBase;
+    const knob = this.el.joyKnob;
+    if (!base || !knob) return;
+    let activeId = null;
+    const maxR = 32;
+
+    const updateStick = (touch) => {
+      const rect = base.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      let dx = touch.clientX - cx;
+      let dy = touch.clientY - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > maxR) {
+        dx = (dx / d) * maxR;
+        dy = (dy / d) * maxR;
+      }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      this.app.fpControls.touchMove.x = dx / maxR;
+      this.app.fpControls.touchMove.y = -dy / maxR;
+    };
+
+    base.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      activeId = t.identifier;
+      this.app.audio.unlock();
+      updateStick(t);
+    }, { passive: true });
+    base.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === activeId) updateStick(t);
+      }
+    }, { passive: true });
+    const endStick = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === activeId) {
+          activeId = null;
+          knob.style.transform = 'translate(0px, 0px)';
+          this.app.fpControls.touchMove.x = 0;
+          this.app.fpControls.touchMove.y = 0;
+        }
+      }
+    };
+    base.addEventListener('touchend', endStick, { passive: true });
+    base.addEventListener('touchcancel', endStick, { passive: true });
+  }
+}

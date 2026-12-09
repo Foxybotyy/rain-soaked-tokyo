@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rain-Soaked Tokyo — WebGPU Night Street Experience</title>
+  <link rel="stylesheet" href="/src/ui/styles.css" />
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Minimal cinematic loading screen -->
+  <div id="loading-overlay">
+    <div class="loading-inner">
+      <div class="loading-jp">雨の路地裏・東京</div>
+      <div class="loading-title">RAIN-SOAKED TOKYO</div>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill" class="loading-bar-fill"></div>
+      </div>
+      <div id="loading-status" class="loading-status">Initializing WebGPU renderer…</div>
+    </div>
+  </div>
+
+  <!-- Compatibility notice (only shown if WebGPU unavailable) -->
+  <div id="compat-banner" class="hidden"></div>
+
+  <!-- Fading first-entry movement hints -->
+  <div id="controls-hint" class="hidden">
+    <div class="hint-row"><kbd>WASD</kbd> Move &nbsp;·&nbsp; <kbd>Mouse</kbd> Look &nbsp;·&nbsp; <kbd>Shift</kbd> Brisk Walk</div>
+    <div class="hint-row"><kbd>C</kbd> Cinematic &nbsp;·&nbsp; <kbd>P</kbd> Photography &nbsp;·&nbsp; <kbd>H</kbd> Hide UI &nbsp;·&nbsp; <kbd>Tab</kbd> Settings</div>
+  </div>
+
+  <!-- Subtle corner action bar -->
+  <div id="hud-corner" class="hidden">
+    <button id="btn-audio" class="hud-icon-btn" title="Toggle Environmental Audio" aria-label="Toggle Audio">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+        <path id="audio-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+        <path id="audio-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+      </svg>
+    </button>
+    <button id="btn-mode-pill" class="hud-pill-btn" title="Switch Camera Mode (C / P)">Walk</button>
+    <button id="btn-settings-toggle" class="hud-icon-btn" title="Settings (Tab)" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+        <line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="currentColor"/>
+        <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/>
+        <line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2" fill="currentColor"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Photography mode minimal overlay -->
+  <div id="photo-panel" class="hidden">
+    <div class="panel-header">
+      <span>PHOTOGRAPHY MODE</span>
+      <button id="btn-photo-exit" class="close-btn" title="Exit Photography Mode (P)">×</button>
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Field of View</span><span id="val-photo-fov">52°</span></div>
+      <input id="photo-fov" type="range" min="24" max="82" step="1" value="52" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Exposure</span><span id="val-photo-exp">1.05</span></div>
+      <input id="photo-exp" type="range" min="0.4" max="2.2" step="0.02" value="1.05" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Camera Height</span><span id="val-photo-height">1.68 m</span></div>
+      <input id="photo-height" type="range" min="0.22" max="2.6" step="0.02" value="1.68" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Depth of Field</span><span id="val-photo-dof">0.00</span></div>
+      <input id="photo-dof" type="range" min="0" max="1" step="0.02" value="0" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Focus Distance</span><span id="val-photo-focus">10.0 m</span></div>
+      <input id="photo-focus" type="range" min="1.2" max="60" step="0.2" value="10" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Film Grain</span><span id="val-photo-grain">0.025</span></div>
+      <input id="photo-grain" type="range" min="0" max="0.12" step="0.005" value="0.025" />
+    </div>
+    <div class="panel-actions">
+      <button id="btn-photo-capture" class="action-btn primary">Capture Photograph</button>
+      <button id="btn-photo-hide" class="action-btn">Hide UI (H)</button>
+    </div>
+  </div>
+
+  <!-- Minimal dark translucent settings drawer (hidden by default) -->
+  <aside id="settings-panel" class="hidden">
+    <div class="panel-header">
+      <div>
+        <div class="panel-jp">環境設定</div>
+        <div class="panel-title">ENVIRONMENT</div>
+      </div>
+      <button id="btn-settings-close" class="close-btn" title="Close (Tab)">×</button>
+    </div>
+
+    <div class="panel-scroll">
+      <section class="panel-section">
+        <div class="section-title">Weather Preset</div>
+        <div class="segmented" id="weather-presets">
+          <button data-weather="afterRain" class="active">After Rain</button>
+          <button data-weather="lightRain">Light</button>
+          <button data-weather="heavyRain">Heavy</button>
+          <button data-weather="thunderstorm">Storm</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title">Atmosphere & Surface</div>
+        <div class="control-group">
+          <div class="control-label"><span>Rain Intensity</span><span id="val-rain">18%</span></div>
+          <input id="slider-rain" type="range" min="0" max="1" step="0.01" value="0.18" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Road Wetness</span><span id="val-wetness">82%</span></div>
+          <input id="slider-wetness" type="range" min="0" max="1" step="0.01" value="0.82" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Atmospheric Fog</span><span id="val-fog">38%</span></div>
+          <input id="slider-fog" type="range" min="0" max="1" step="0.01" value="0.38" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Wind Intensity</span><span id="val-wind">22%</span></div>
+          <input id="slider-wind" type="range" min="0" max="1" step="0.01" value="0.22" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Camera Exposure</span><span id="val-exposure">1.05</span></div>
+          <input id="slider-exposure" type="range" min="0.5" max="1.9" step="0.02" value="1.05" />
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title">Camera & Movement</div>
+        <div class="segmented" id="camera-modes">
+          <button data-mode="walk" class="active">Walking</button>
+          <button data-mode="cinematic">Cinematic</button>
+          <button data-mode="photo">Photo</button>
+        </div>
+        <div class="control-group" style="margin-top: 10px;">
+          <div class="control-label"><span>Walking Speed</span><span id="val-speed">1.45 m/s</span></div>
+          <input id="slider-speed" type="range" min="0.7" max="3.0" step="0.05" value="1.45" />
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title">Graphics Quality</div>
+        <div class="segmented" id="quality-presets">
+          <button data-quality="low">Low</button>
+          <button data-quality="high" class="active">High</button>
+          <button data-quality="ultra">Ultra</button>
+        </div>
+        <div class="renderer-meta" id="renderer-meta">WebGPU · Initializing…</div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title">World & Audio</div>
+        <label class="toggle-row">
+          <span>Street Activity</span>
+          <input id="toggle-activity" type="checkbox" checked />
+          <span class="toggle-track"></span>
+        </label>
+        <label class="toggle-row">
+          <span>Environmental Audio</span>
+          <input id="toggle-audio" type="checkbox" checked />
+          <span class="toggle-track"></span>
+        </label>
+        <div class="control-group" style="margin-top: 8px;">
+          <div class="control-label"><span>Master Volume</span><span id="val-volume">70%</span></div>
+          <input id="slider-volume" type="range" min="0" max="1" step="0.01" value="0.70" />
+        </div>
+      </section>
+
+      <section class="panel-section actions-grid">
+        <button id="btn-fullscreen" class="action-btn">Fullscreen (F)</button>
+        <button id="btn-screenshot" class="action-btn">Screenshot</button>
+        <button id="btn-hide-ui" class="action-btn">Hide UI (H)</button>
+        <button id="btn-reset" class="action-btn">Reset Settings</button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Touch controls for mobile devices -->
+  <div id="touch-controls" class="hidden">
+    <div id="touch-joystick-base"><div id="touch-joystick-knob"></div></div>
+    <div id="touch-look-hint">Drag right side to look</div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
+
+# Raw unpacked PBR maps (runtime loads channel-packed packed_rah.jpg instead!)
+public/assets/textures/pbr/*/roughness.jpg
+public/assets/textures/pbr/*/ao.jpg
+public/assets/textures/pbr/*/height.jpg
+public/assets/textures/pbr/*/metalness.jpg
+
+# Unused early prototype asphalt sets (runtime uses 4K asphalt_02_4k & asphalt_04_4k)
+public/assets/textures/pbr/asphalt_02/
+public/assets/textures/pbr/asphalt_04/
+public/assets/textures/pbr/asphalt_06/
+public/assets/textures/pbr/asphalt_07/
