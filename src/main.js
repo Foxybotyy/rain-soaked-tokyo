@@ -115,7 +115,7 @@ async function bootstrap() {
 
   // 10. Overhead Utility Poles, Catenary Cable Network & Street Props
   const { streetlightPositions } = buildUtilities(worldScene, assetManager, lighting, wetnessUniforms);
-  buildStreetProps(worldScene, assetManager, lighting);
+  buildStreetProps(worldScene, assetManager, lighting, wetnessUniforms);
 
   // Batch thousands of static building/shutter/gate/vending/pole/prop sub-meshes by material into ~70 draw calls!
   const batchTargetNames = new Set([

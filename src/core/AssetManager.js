@@ -193,6 +193,21 @@ export class AssetManager {
             wrap: THREE.ClampToEdgeWrapping,
             flipY: false
           }),
+          this.loadTexture('/assets/textures/props/cone_reflective.jpg', {
+            isColor: true,
+            wrap: THREE.RepeatWrapping,
+            flipY: false
+          }),
+          this.loadTexture('/assets/textures/props/cone_bar_stripes.jpg', {
+            isColor: true,
+            wrap: THREE.RepeatWrapping,
+            flipY: false
+          }),
+          this.loadTexture('/assets/textures/props/bike_reg_sticker.jpg', {
+            isColor: true,
+            wrap: THREE.ClampToEdgeWrapping,
+            flipY: false
+          }),
           ...vendingTexList.map((f) =>
             this.loadTexture(`/assets/textures/vending/${f}`, {
               isColor: true,
@@ -210,6 +225,7 @@ export class AssetManager {
           this.loadModel('poles_and_bins', '/assets/street-props/poles_and_bins.glb'),
           this.loadModel('vending_machine', '/assets/vending-machines/vending_machine.glb'),
           this.loadModel('bicycle', '/assets/street-props/bicycle.glb'),
+          this.loadModel('traffic_cone_ultra', '/assets/street-props/traffic_cone_ultra.glb'),
           this.loadModel('ac_unit', '/assets/street-props/ac_unit.glb'),
           this.loadModel('utility_pole_kit', '/assets/street-props/utility_pole_kit.glb'),
           this.loadModel('props_kit', '/assets/street-props/props_kit.glb'),
@@ -238,8 +254,8 @@ export class AssetManager {
     return this.textures.get(`/assets/textures/buildings/${filename}|true|1x1|${THREE.ClampToEdgeWrapping}|true`);
   }
 
-  getPropTexture(filename, flipY = true) {
-    return this.textures.get(`/assets/textures/props/${filename}|true|1x1|${THREE.ClampToEdgeWrapping}|${flipY}`);
+  getPropTexture(filename, flipY = true, wrap = THREE.ClampToEdgeWrapping) {
+    return this.textures.get(`/assets/textures/props/${filename}|true|1x1|${wrap}|${flipY}`);
   }
 
   getVendingTexture(filename) {

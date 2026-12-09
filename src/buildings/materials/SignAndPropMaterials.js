@@ -6,11 +6,15 @@ import {
   texture,
   normalMap,
   positionWorld,
+  normalWorld,
+  cameraPosition,
   uv,
   mix,
   smoothstep,
   clamp,
   abs,
+  dot,
+  normalize,
   sin,
   pow,
   mx_fractal_noise_float,
@@ -198,6 +202,113 @@ export function createSpunPoleConcreteMaterial(polePBR, wetnessUniforms) {
   mat.clearcoatRoughnessNode = mix(float(0.34), float(0.16), poleWet);
   mat.normalNode = normalMap(nComb, vec2(1.35, 1.35));
   mat.aoNode = rah.g;
+
+  return mat;
+}
+
+/**
+ * ConePlasticMaterial — Scuffed Wet Japanese Vermilion-Red HDPE Traffic Cone Plastic Shader.
+ * Features UV-aged upper warmth, scuffed asphalt/tire grime near base, and wet raindrop clearcoat!
+ * Texture budget: 0 textures (100% procedural TSL!).
+ */
+export function createConePlasticMaterial(wetnessUniforms) {
+  const mat = new THREE.MeshPhysicalNodeMaterial({
+    metalness: 0.0,
+    roughness: 0.42,
+    ior: 1.52,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 0.72
+  });
+
+  const uWet = wetnessUniforms ? wetnessUniforms.uWetness : float(0.8);
+  const py = positionWorld.y;
+  const horiz = positionWorld.x.add(positionWorld.z);
+
+  // Scuffed urban grime near bottom flange + subtle micro-scratches across cone body
+  const botGrime = float(1.0).sub(smoothstep(0.02, 0.28, py));
+  const dirtN = mx_fractal_noise_float(vec2(horiz.mul(9.0), py.mul(8.0)), 2, 2.0, 0.5, 0.5).add(0.5);
+  const scuffMask = smoothstep(0.54, 0.86, dirtN).mul(botGrime.mul(0.75).add(0.28)).mul(0.52);
+
+  // Authentic vermilion-orange Japanese HDPE (subtle sun-fade toward tip, deeper wet color near damp base)
+  const baseRed = vec3(0.76, 0.145, 0.052);
+  let col = mix(baseRed, baseRed.mul(vec3(1.08, 1.15, 0.95)), smoothstep(0.35, 0.72, py).mul(0.22));
+  col = mix(col, vec3(0.14, 0.13, 0.12), scuffMask);
+  col = col.mul(mix(float(1.0), float(0.82), uWet.mul(0.55)));
+
+  mat.colorNode = col;
+  mat.roughnessNode = clamp(float(0.36).add(scuffMask.mul(0.42)).sub(uWet.mul(0.12)), 0.14, 0.82);
+  mat.clearcoatNode = clamp(float(0.22).add(uWet.mul(0.62)).sub(scuffMask.mul(0.55)), 0.06, 0.88);
+  mat.clearcoatRoughnessNode = clamp(mix(float(0.26), float(0.09), uWet).add(scuffMask.mul(0.28)), 0.06, 0.46);
+
+  return mat;
+}
+
+/**
+ * ConeReflectiveMaterial — Micro-Prism Retro-Reflective White Traffic Cone Collar Shader!
+ * Uses honeycomb micro-prism texture + view-aligned retro-reflection boost so streetlights
+ * and viewing angles trigger authentic silvery-white Japanese cone reflection without neon blow-out!
+ */
+export function createConeReflectiveMaterial(reflTex, wetnessUniforms) {
+  const mat = new THREE.MeshPhysicalNodeMaterial({
+    metalness: 0.18,
+    roughness: 0.24,
+    ior: 1.54,
+    clearcoat: 0.58,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 0.95
+  });
+
+  const uWet = wetnessUniforms ? wetnessUniforms.uWetness : float(0.8);
+  const texCol = texture(reflTex, uv()).rgb;
+
+  // View-aligned retro-reflection: strongest when looking straight onto micro-prism facets!
+  const viewDir = normalize(cameraPosition.sub(positionWorld));
+  const retro = pow(clamp(dot(normalWorld, viewDir).abs(), 0.0, 1.0), float(1.75));
+  const microGlint = mx_noise_float(uv().mul(vec2(95.0, 32.0)), 0.22, 0.88);
+
+  mat.colorNode = texCol;
+  // Restrained physical retro-reflective silver-white bounce (not glowing neon!)
+  mat.emissiveNode = texCol.mul(vec3(0.82, 0.88, 0.96)).mul(retro).mul(microGlint).mul(0.36);
+  mat.roughnessNode = clamp(float(0.24).sub(uWet.mul(0.08)), 0.10, 0.40);
+  mat.clearcoatNode = clamp(float(0.38).add(uWet.mul(0.52)), 0.20, 0.92);
+  mat.clearcoatRoughnessNode = mix(float(0.22), float(0.08), uWet);
+
+  return mat;
+}
+
+/**
+ * BikeEnamelMaterial — Wet Metallic-Flake Japanese City-Bike Baked Paint Shader.
+ * Features realistic rainwater clearcoat glints + subtle road-spray grime on lower fenders & chaincase!
+ * Texture budget: 0 textures (100% procedural TSL!).
+ */
+export function createBikeEnamelMaterial(wetnessUniforms, paintHex = 0x1c3148) {
+  const mat = new THREE.MeshPhysicalNodeMaterial({
+    metalness: 0.58,
+    roughness: 0.26,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 0.92
+  });
+
+  const uWet = wetnessUniforms ? wetnessUniforms.uWetness : float(0.8);
+  const baseC = new THREE.Color(paintHex);
+  const py = positionWorld.y;
+  const horiz = positionWorld.x.add(positionWorld.z);
+
+  // Subtle wet road splashback grime on lower fenders, chaincase & bottom bracket (y < 0.36m)
+  const lowZone = float(1.0).sub(smoothstep(0.06, 0.38, py));
+  const grimeN = mx_noise_float(vec2(horiz.mul(14.0), py.mul(12.0)), 0.5, 0.5);
+  const splashGrime = smoothstep(0.48, 0.84, grimeN).mul(lowZone).mul(0.46);
+
+  let col = vec3(baseC.r, baseC.g, baseC.b);
+  col = mix(col, vec3(0.14, 0.13, 0.12), splashGrime);
+
+  mat.colorNode = col;
+  mat.metalnessNode = float(0.58).mul(float(1.0).sub(splashGrime.mul(0.85)));
+  mat.roughnessNode = clamp(float(0.24).add(splashGrime.mul(0.48)).sub(uWet.mul(0.06)), 0.12, 0.80);
+  mat.clearcoatNode = clamp(float(0.55).add(uWet.mul(0.38)).sub(splashGrime.mul(0.75)), 0.08, 0.95);
+  mat.clearcoatRoughnessNode = clamp(mix(float(0.18), float(0.07), uWet).add(splashGrime.mul(0.35)), 0.06, 0.52);
 
   return mat;
 }
