@@ -14,9 +14,9 @@ export const QUALITY_PRESETS = {
   },
   high: {
     renderScale: 1.0,
-    maxDPR: 1.5,
-    rainCount: 22000,
-    reflectionScale: 0.46,
+    maxDPR: 1.25,
+    rainCount: 16000,
+    reflectionScale: 0.42,
     shadowSize: 1024,
     volumetrics: true,
     bloomEnabled: true,

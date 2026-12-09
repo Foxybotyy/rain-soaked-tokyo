@@ -53,13 +53,13 @@ export function evaluatePuddleAndWetnessTSL({
   const damageMask = roadField.b;
   const poolBias = roadField.a;
 
-  // Multi-scale organic shoreline micro-variation (prevents uniform geometric contours!)
+  // Multi-scale organic shoreline micro-variation (lean 2-octave noise paired with 4K stone heightmap!)
   const warp = vec2(
     mx_noise_float(worldXZ.mul(0.55).add(vec2(5.2, -3.8)), 0.45, 0.0),
     mx_noise_float(worldXZ.mul(0.55).add(vec2(-11.4, 9.7)), 0.45, 0.0)
   );
-  const macroOrganic = mx_fractal_noise_float(worldXZ.add(warp).mul(vec2(0.42, 0.22)), 4, 2.05, 0.52, 0.5).add(0.5);
-  const medPore = mx_fractal_noise_float(worldXZ.mul(2.15), 3, 2.1, 0.5, 0.5).add(0.5);
+  const macroOrganic = mx_fractal_noise_float(worldXZ.add(warp).mul(vec2(0.42, 0.22)), 2, 2.05, 0.52, 0.5).add(0.5);
+  const medPore = mx_noise_float(worldXZ.mul(2.15), 0.5, 0.5);
 
   // =========================================================================
   // 1. CONTINUOUS SURFACE MOISTURE (Dry -> Damp -> Saturated Asphalt)

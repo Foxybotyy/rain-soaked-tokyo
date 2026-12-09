@@ -39,11 +39,10 @@ export function buildRoadGeometry(worldScene, asphaltMaterial) {
     return mesh;
   }
 
-  // Spatial road chunks (seamless edges where chunk Z boundaries meet exactly!)
-  // Width 5.18m spans carriageway cleanly right into the recessed concrete drainage gutter channels (|x| = 2.45..2.59)
-  buildChunk('RoadChunk_Hero', +22.0, -32.0, 96, 260, 5.20);
-  buildChunk('RoadChunk_Mid', -32.0, -96.0, 56, 140, 5.20);
-  buildChunk('RoadChunk_Far', -96.0, -166.0, 32, 80, 5.20);
+  // Spatial road chunks (seamless edges where chunk Z boundaries meet exactly — optimized vertex budget!)
+  buildChunk('RoadChunk_Hero', +22.0, -32.0, 64, 176, 5.20);
+  buildChunk('RoadChunk_Mid', -32.0, -96.0, 40, 100, 5.20);
+  buildChunk('RoadChunk_Far', -96.0, -166.0, 24, 64, 5.20);
 
   // Walkable Side-Alley Asphalt Branches (with central recessed runoff trough!)
   for (const al of SIDE_ALLEYS) {

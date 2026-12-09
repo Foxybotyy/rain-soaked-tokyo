@@ -49,11 +49,13 @@ export class RainImpactSystem {
       this.lightColUniforms.push(uniform(new THREE.Vector3(0.85, 0.9, 1.0)));
     }
 
+    this._lastSortPos = new THREE.Vector3(9999, 9999, 9999);
+    this._lightScratch = [];
     this._buildMicroCrowns();
   }
 
   _buildMicroCrowns() {
-    const count = 3200;
+    const count = 1400;
     const baseGeo = new THREE.PlaneGeometry(0.034, 0.030);
     const seeds = new Float32Array(count * 4);
     for (let i = 0; i < count; i++) {
@@ -149,14 +151,21 @@ export class RainImpactSystem {
     this.uCamCenter.value.copy(camera.position);
     const lights = this.world.rainLights;
     if (!lights || lights.length === 0) return;
+    if (this._lastSortPos.distanceToSquared(camera.position) < 0.14) return;
+    this._lastSortPos.copy(camera.position);
 
+    if (this._lightScratch.length !== lights.length) {
+      this._lightScratch = lights.map((l) => ({ l, d2: 0 }));
+    }
     const camPos = camera.position;
-    const scored = lights
-      .map((l) => ({ l, d2: camPos.distanceToSquared(l.position) }))
-      .sort((a, b) => a.d2 - b.d2);
+    for (let i = 0; i < lights.length; i++) {
+      this._lightScratch[i].l = lights[i];
+      this._lightScratch[i].d2 = camPos.distanceToSquared(lights[i].position);
+    }
+    this._lightScratch.sort((a, b) => a.d2 - b.d2);
 
     for (let i = 0; i < MAX_IMPACT_LIGHTS; i++) {
-      const item = scored[i % scored.length].l;
+      const item = this._lightScratch[i % this._lightScratch.length].l;
       this.lightPosUniforms[i].value.set(item.position.x, item.position.y, item.position.z, item.radius);
       this.lightColUniforms[i].value.set(
         item.color.r * item.intensity,

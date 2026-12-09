@@ -3,6 +3,7 @@ import { createRenderer, QUALITY_PRESETS } from './core/Renderer.js';
 import { createCamera } from './core/Camera.js';
 import { WorldScene } from './core/Scene.js';
 import { AssetManager } from './core/AssetManager.js';
+import { batchStaticGroups } from './core/MeshBatcher.js';
 
 // Dedicated Ultra-Realistic Road Reconstruction Modules
 import { createWetnessSystem } from './road/WetnessSystem.js';
@@ -117,20 +118,39 @@ async function bootstrap() {
   const { streetlightPositions } = buildUtilities(worldScene, assetManager, lighting, wetnessUniforms);
   buildStreetProps(worldScene, assetManager, lighting);
 
-  // Freeze world matrices on guaranteed 100% static environmental groups to eliminate per-frame CPU traversal!
+  // Batch thousands of static building/shutter/gate/vending/pole/prop sub-meshes by material into ~70 draw calls!
+  const batchTargetNames = new Set([
+    'UltraJapaneseBuildings',
+    'UtilitiesAndCables',
+    'StreetProps',
+    'RoadDecals',
+    'DrainageAndSidewalks',
+    'ContactShadows'
+  ]);
+  const batchTargets = scene.children.filter((c) => batchTargetNames.has(c.name));
+  const batchStats = batchStaticGroups(scene, batchTargets);
+  console.log(
+    `[MeshBatcher] Merged ${batchStats.sourceMeshCount} static meshes into ${batchStats.mergedDrawCalls} batched draw calls`
+  );
+  app.batchStats = batchStats;
+
+  // Freeze world matrices on guaranteed 100% static scene groups to eliminate per-frame CPU traversal!
   const staticGroupNames = new Set([
-    'RoadGeometry',
+    'SubdividedRoadChunks',
     'DrainageAndSidewalks',
     'RoadDecals',
-    'RoadDetails',
-    'UtilityNetwork',
-    'StreetProps'
+    'RoadMicroDetails',
+    'StreetProps',
+    'ContactShadows',
+    'BatchedStaticWorld'
   ]);
   scene.updateMatrixWorld(true);
   for (const child of scene.children) {
     if (staticGroupNames.has(child.name)) {
       child.traverse((obj) => {
-        obj.matrixAutoUpdate = false;
+        if (!obj.userData || !obj.userData.noBatch) {
+          obj.matrixAutoUpdate = false;
+        }
       });
     }
   }
@@ -205,16 +225,22 @@ async function bootstrap() {
 
   window.__TOKYO_APP__ = app;
 
-  // Warm-up render pass so planar reflector, static shadows & compute shaders initialize cleanly before curtain lifts
+  // Initialize pooled nearest lights & warm-up render pass so planar reflector + static shadows initialize cleanly
+  lighting.update(camera, renderer, true);
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   post.render();
   roadReflections.syncTaps();
   ui.finishLoading(backendLabel, isWebGPU);
 
+  const metaEl = document.getElementById('renderer-meta');
   let lastTime = performance.now();
   let elapsed = 0;
   let frameIndex = 0;
+  let fpsFrames = 0;
+  let fpsTimer = 0;
+  let currentFps = 60;
+  app.getFPS = () => currentFps;
 
   renderer.setAnimationLoop(() => {
     const now = performance.now();
@@ -223,7 +249,19 @@ async function bootstrap() {
     elapsed += dt;
     frameIndex++;
 
-    // Smart Shadow Caching: update shadow maps every 6 frames (~10Hz) for walking pedestrians while saving 83% shadow GPU cost!
+    // Live FPS readout in Settings drawer (zero DOM overhead: updates once per second)
+    fpsFrames++;
+    fpsTimer += dt;
+    if (fpsTimer >= 1.0) {
+      currentFps = Math.round(fpsFrames / fpsTimer);
+      fpsFrames = 0;
+      fpsTimer = 0;
+      if (metaEl) {
+        metaEl.textContent = `${backendLabel} · Three.js r187 · ${currentFps} FPS`;
+      }
+    }
+
+    // Smart Shadow Caching: refresh shadows at ~10Hz for moving pedestrians while saving 83% shadow GPU cost!
     if (frameIndex % 6 === 0) {
       renderer.shadowMap.needsUpdate = true;
     }
@@ -236,9 +274,10 @@ async function bootstrap() {
     // 2. Native WebGPU Compute 2D Wave-Equation Ripple Simulation
     rippleCompute.update(dt, wState.rain, wState.wetness);
 
-    // 3. Camera Navigation
+    // 3. Camera Navigation & Zero-Recompile Virtual Light Pooling
     fpControls.update(dt, wState.wetness);
     cinematic.update(dt);
+    lighting.update(camera, renderer);
 
     // 4. GPU Rain, Road Impact Crowns, Atmosphere, Characters & Spatial Audio
     rain.update(camera, wState.rain, wState.wind);

@@ -300,6 +300,7 @@ export function buildUtilities(worldScene, assetManager, lighting, wetnessUnifor
     }
 
     if (animated) {
+      mesh.userData.noBatch = true;
       const phase = pA.z * 0.7 + pB.x * 1.1;
       const baseX = mesh.position.x;
       worldScene.updatables.push((t, wind) => {

@@ -240,6 +240,7 @@ export class InteriorSystem {
       new THREE.MeshStandardMaterial({ color: 0x1e1814, roughness: 0.85 })
     );
     chef.position.set(facadeX - 3.0, 1.18, zMid);
+    chef.userData.noBatch = true;
     g.add(chef);
     this.world.updatables.push((t) => {
       chef.position.z = zMid + Math.sin(t * 0.40) * 0.82;

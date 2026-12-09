@@ -167,6 +167,8 @@ export class ArchitectureLibrary {
     });
     if (blades.length > 0 && speed > 0) {
       const fanPivot = new THREE.Group();
+      fanPivot.name = 'AC_BladePivot';
+      fanPivot.userData.noBatch = true;
       // Blades in ac_unit.glb are positioned around (-0.13, 0.34, +0.145) in glTF Y-up space
       const cx = -0.13, cy = 0.34, cz = 0.145;
       fanPivot.position.set(cx, cy, cz);

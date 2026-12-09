@@ -127,6 +127,7 @@ export class StorefrontSystem {
     lantern.position.copy(pos);
     lantern.scale.setScalar(scale);
     lantern.rotation.y = rotY;
+    lantern.userData.noBatch = true;
     parent.add(lantern);
 
     // Electrical wire cord connecting top of lantern cleanly up into the eave soffit!

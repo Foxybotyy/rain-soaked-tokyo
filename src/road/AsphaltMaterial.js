@@ -99,9 +99,9 @@ export function createUltraAsphaltMaterial({
   // Ultra-close-up millimeter micro-aggregate stone & pore scale (~0.52m tile -> 0.13mm/texel at 30cm!)
   const uvMicro = worldXZ.mul(1.92);
 
-  // Macro-scale blend & subtle charcoal/brown/faded-grey mineral color variation (5–20m scale)
-  const blendNoise = mx_fractal_noise_float(worldXZ.mul(0.13), 3, 2.05, 0.5, 0.5).add(0.5);
-  const macroToneN = mx_fractal_noise_float(worldXZ.mul(0.065).add(vec2(31.7, -18.4)), 3, 2.0, 0.5, 0.5).add(0.5);
+  // Macro-scale blend & subtle charcoal/brown/faded-grey mineral color variation (2-octave fast noise!)
+  const blendNoise = mx_fractal_noise_float(worldXZ.mul(0.13), 2, 2.05, 0.5, 0.5).add(0.5);
+  const macroToneN = mx_noise_float(worldXZ.mul(0.065).add(vec2(31.7, -18.4)), 0.5, 0.5);
   const mineralTint = mix(
     vec3(0.86, 0.84, 0.81), // Faded dusty mineral grey
     vec3(1.06, 0.99, 0.93), // Subtle warm aged brownish bitumen
@@ -157,11 +157,11 @@ export function createUltraAsphaltMaterial({
   baseAlbedo = baseAlbedo.mul(float(1.0).sub(tireTrack.mul(0.10)));
 
   // =========================================================================
-  // 4. PROCEDURAL 2-SCALE BRANCHING CRACKS & STRUCTURAL DAMAGE (With Physical Depth & AO!)
+  // 4. PROCEDURAL 2-SCALE BRANCHING CRACKS & STRUCTURAL DAMAGE (Lean Fast Noise!)
   // =========================================================================
   const cWarp = vec2(
-    mx_fractal_noise_float(worldXZ.mul(1.45), 3, 2.1, 0.5, 0.42),
-    mx_fractal_noise_float(worldXZ.mul(1.45).add(vec2(19.4, -7.2)), 3, 2.1, 0.5, 0.42)
+    mx_noise_float(worldXZ.mul(1.45), 0.42, 0.0),
+    mx_noise_float(worldXZ.mul(1.45).add(vec2(19.4, -7.2)), 0.42, 0.0)
   );
   const ridgeLong = abs(mx_noise_float(worldXZ.mul(vec2(1.45, 0.42)).add(cWarp), 1.0, 0.0));
   const ridgeAllig = abs(mx_noise_float(worldXZ.mul(vec2(2.6, 2.4)).sub(cWarp.mul(0.85)).add(vec2(8.1, 13.5)), 1.0, 0.0));
@@ -196,7 +196,7 @@ export function createUltraAsphaltMaterial({
   const lineEdgeSlope = smoothstep(0.050, 0.064, distToLine).mul(float(1.0).sub(smoothstep(0.064, 0.078, distToLine)))
     .mul(worldXZ.x.sub(worldXZ.x.sign().mul(2.04)).sign());
 
-  const paintWearMacro = mx_fractal_noise_float(worldXZ.mul(vec2(2.2, 0.72)), 4, 2.1, 0.52, 0.5).add(0.48);
+  const paintWearMacro = mx_fractal_noise_float(worldXZ.mul(vec2(2.2, 0.72)), 2, 2.1, 0.52, 0.5).add(0.48);
   const stoneBreakthrough = smoothstep(0.28, 0.64, paintWearMacro.sub(microHeight.mul(0.28)).add(baseAO.mul(0.22)));
   const alleyGap1 = smoothstep(1.3, 1.9, abs(worldXZ.y.add(18.75)));
   const alleyGap2 = smoothstep(1.3, 1.9, abs(worldXZ.y.add(39.25)));
