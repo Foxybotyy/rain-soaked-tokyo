@@ -33,10 +33,10 @@ export function batchStaticGroups(scene, rootObjects) {
     return false;
   };
 
-  // Deduplicate identical plain untextured MeshStandardMaterials across separate GLB kits for max draw-call merging!
+  // Deduplicate identical plain untextured Standard/Physical materials across separate GLB kits for max merging!
   const matSigKey = (m) => {
     if (
-      m.type === 'MeshStandardMaterial' &&
+      (m.type === 'MeshStandardMaterial' || m.type === 'MeshPhysicalMaterial') &&
       !m.isNodeMaterial &&
       !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap && !m.aoMap &&
       !m.transparent && m.side === THREE.FrontSide
@@ -46,7 +46,8 @@ export function batchStaticGroups(scene, rootObjects) {
       const ei = (m.emissiveIntensity || 0).toFixed(2);
       const r = (m.roughness ?? 0.5).toFixed(2);
       const mt = (m.metalness ?? 0.0).toFixed(2);
-      return `std:${c}:${e}:${ei}:${r}:${mt}`;
+      const cc = (m.clearcoat ?? 0.0).toFixed(2);
+      return `${m.type}:${c}:${e}:${ei}:${r}:${mt}:${cc}`;
     }
     return `uuid:${m.uuid}`;
   };
@@ -73,17 +74,19 @@ export function batchStaticGroups(scene, rootObjects) {
       // Skip geometries with morph targets
       if (obj.geometry.morphAttributes && Object.keys(obj.geometry.morphAttributes).length > 0) return;
 
-      // Only meshes inside the active foreground/midground shadow range need shadow casting
+      // Only meshes inside active foreground/midground shadow range need shadow casting
       tmpPos.setFromMatrixPosition(obj.matrixWorld);
-      const effectiveCastShadow = Boolean(obj.castShadow) && tmpPos.z > -58 && tmpPos.z < 18;
+      const effectiveCastShadow = Boolean(obj.castShadow) && tmpPos.z > -52 && tmpPos.z < 16;
+      // Unify receiveShadow = true on opaque materials so buckets don't split unnecessarily!
+      const effectiveRecvShadow = obj.material.transparent ? Boolean(obj.receiveShadow) : true;
 
-      const key = `${matSigKey(obj.material)}|${effectiveCastShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}|${obj.renderOrder || 0}`;
+      const key = `${matSigKey(obj.material)}|${effectiveCastShadow ? 1 : 0}|${effectiveRecvShadow ? 1 : 0}|${obj.renderOrder || 0}`;
       let bucket = buckets.get(key);
       if (!bucket) {
         bucket = {
           material: obj.material,
           castShadow: effectiveCastShadow,
-          receiveShadow: obj.receiveShadow,
+          receiveShadow: effectiveRecvShadow,
           renderOrder: obj.renderOrder || 0,
           meshes: []
         };
@@ -196,9 +199,36 @@ export function batchStaticGroups(scene, rootObjects) {
     mergedDrawCalls++;
   }
 
+  // Recursively prune thousands of empty dead Group/Object3D containers left after merging static meshes!
+  // Eliminates massive per-frame CPU traversal overhead inside Three.js projectObject() for BOTH Main & Reflector passes!
+  let prunedNodes = 0;
+  const pruneEmpty = (node) => {
+    for (let i = node.children.length - 1; i >= 0; i--) {
+      pruneEmpty(node.children[i]);
+    }
+    if (
+      node.children.length === 0 &&
+      !node.isMesh &&
+      !node.isLight &&
+      !node.isCamera &&
+      !node.isSprite &&
+      !node.isLine &&
+      !node.isPoints &&
+      !(node.userData && node.userData.noBatch) &&
+      node.parent &&
+      node.parent !== scene
+    ) {
+      node.parent.remove(node);
+      prunedNodes++;
+    }
+  };
+  for (const root of rootObjects) {
+    if (root) pruneEmpty(root);
+  }
+
   batchedGroup.matrixAutoUpdate = false;
   batchedGroup.updateMatrix();
   scene.add(batchedGroup);
 
-  return { batchedGroup, sourceMeshCount, mergedDrawCalls };
+  return { batchedGroup, sourceMeshCount, mergedDrawCalls, prunedNodes };
 }

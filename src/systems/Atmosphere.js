@@ -51,7 +51,7 @@ export class AtmosphereSystem {
     const dir = positionLocal.normalize();
     const horizon = clamp(dir.y.mul(2.4), 0.0, 1.0);
     const cloudUV = vec2(dir.x, dir.z).div(dir.y.add(0.28)).mul(1.85).add(vec2(time.mul(0.012), time.mul(0.008)));
-    const clouds = mx_fractal_noise_float(cloudUV, 4, 2.05, 0.52, 0.5).add(0.5);
+    const clouds = mx_fractal_noise_float(cloudUV, 2, 2.05, 0.52, 0.5).add(0.5);
 
     // Muted overcast Tokyo night sky (matches dark moody sky in reference photo)
     const horizonCol = vec3(0.072, 0.080, 0.098);

@@ -251,8 +251,8 @@ async function bootstrap() {
     elapsed += dt;
     frameIndex++;
 
-    // Smart Shadow Caching: refresh shadows at ~10Hz for moving pedestrians while saving 83% shadow GPU cost!
-    if (frameIndex % 6 === 0) {
+    // Smart Shadow Caching: refresh shadows at ~6Hz for slow walking pedestrians while saving 90% shadow GPU cost!
+    if (frameIndex % 10 === 0) {
       renderer.shadowMap.needsUpdate = true;
     }
 
@@ -286,23 +286,18 @@ async function bootstrap() {
     // 6. Render via Native WebGPU RenderPipeline
     post.render();
 
-    // Live FPS, per-frame draw calls & CPU/submit ms telemetry (updates once per second)
+    // Live FPS & CPU/WebGPU submit ms telemetry (updates once per second)
     workMsAccum += performance.now() - frameStart;
     fpsFrames++;
     fpsTimer += dt;
     if (fpsTimer >= 1.0) {
       currentFps = Math.round(fpsFrames / fpsTimer);
       const avgMs = (workMsAccum / fpsFrames).toFixed(1);
-      const totalCalls = renderer.info && renderer.info.render
-        ? (renderer.info.render.drawCalls || renderer.info.render.calls || 0)
-        : 0;
-      const callsPerFrame = Math.max(0, Math.round((totalCalls - prevTotalCalls) / fpsFrames));
-      prevTotalCalls = totalCalls;
       fpsFrames = 0;
       fpsTimer = 0;
       workMsAccum = 0;
       if (metaEl) {
-        metaEl.textContent = `${backendLabel} · ${currentFps} FPS (${avgMs}ms) · ~${callsPerFrame} draws/f (merged ${batchStats.sourceMeshCount}→${batchStats.mergedDrawCalls})`;
+        metaEl.textContent = `${backendLabel} · ${currentFps} FPS (${avgMs}ms) · merged ${batchStats.sourceMeshCount}→${batchStats.mergedDrawCalls} (pruned ${batchStats.prunedNodes})`;
       }
     }
   });

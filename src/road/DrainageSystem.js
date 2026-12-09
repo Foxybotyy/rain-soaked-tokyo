@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   createSidewalkConcreteMaterial,
   createTactileTileMaterial
@@ -12,9 +13,8 @@ import {
 } from './RoadDamageSystem.js';
 
 /**
- * Helper: Converts a multi-mesh Blender GLB template part into GPU-instanced meshes
- * across an array of placement transforms ({ pos, rot }) — reduces 2,000+ sidewalk/trench/dome
- * objects down to ~35 total WebGPU draw calls while preserving full 3D bevels & world-space TSL shaders!
+ * Helper: Merges a multi-mesh Blender GLB template part into 1-2 single geometries (one per material)
+ * BEFORE GPU-instancing across placements — cuts 42 sidewalk/trench/tactile-dome InstancedMeshes down to 6!
  */
 function addInstancedPart(parent, templateRoot, placements, primaryMat, slotMat = null) {
   if (!templateRoot || placements.length === 0) return;
@@ -25,13 +25,31 @@ function addInstancedPart(parent, templateRoot, placements, primaryMat, slotMat 
   templateRoot.updateMatrixWorld(true);
 
   const invRoot = templateRoot.matrixWorld.clone().invert();
-  const childSpecs = [];
+  const byMat = new Map();
+
   templateRoot.traverse((ch) => {
-    if (!ch.isMesh) return;
+    if (!ch.isMesh || !ch.geometry) return;
     const relMat = invRoot.clone().multiply(ch.matrixWorld);
     const mn = ch.material ? (ch.material.name || '') : '';
     const mat = (slotMat && mn.includes('SW_SlotDark')) ? slotMat : primaryMat;
-    childSpecs.push({ geometry: ch.geometry, relMat, mat });
+
+    const g = ch.geometry.index ? ch.geometry.toNonIndexed() : ch.geometry.clone();
+    g.applyMatrix4(relMat);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const vCount = g.attributes.position.count;
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(vCount * 2), 2));
+    }
+    for (const k of Object.keys(g.attributes)) {
+      if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    }
+
+    let list = byMat.get(mat);
+    if (!list) {
+      list = [];
+      byMat.set(mat, list);
+    }
+    list.push(g);
   });
 
   const dummy = new THREE.Object3D();
@@ -43,15 +61,17 @@ function addInstancedPart(parent, templateRoot, placements, primaryMat, slotMat 
     return dummy.matrix.clone();
   });
 
-  const combined = new THREE.Matrix4();
-  for (const spec of childSpecs) {
-    const inst = new THREE.InstancedMesh(spec.geometry, spec.mat, placementMats.length);
+  for (const [mat, geos] of byMat.entries()) {
+    const mergedGeo = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (geos.length > 1) geos.forEach((g) => g.dispose());
+    if (!mergedGeo) continue;
+
+    const inst = new THREE.InstancedMesh(mergedGeo, mat, placementMats.length);
     inst.receiveShadow = true;
     inst.castShadow = false;
     inst.frustumCulled = false;
     for (let i = 0; i < placementMats.length; i++) {
-      combined.copy(placementMats[i]).multiply(spec.relMat);
-      inst.setMatrixAt(i, combined);
+      inst.setMatrixAt(i, placementMats[i]);
     }
     inst.instanceMatrix.needsUpdate = true;
     inst.computeBoundingSphere();

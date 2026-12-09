@@ -703,16 +703,20 @@ export class StorefrontSystem {
           }
         }
       } else {
-        // Distant/secondary storefronts with recessed warm/cool interior glazing & timber mullions
-        const winTex = this.assets.getSignage(isCool ? 'window_lit.jpg' : 'window_warm.jpg');
-        const winMat = new THREE.MeshStandardMaterial({
-          map: winTex,
-          emissiveMap: winTex,
-          emissive: new THREE.Color(isCool ? 0xdcf0ff : 0xff9b46),
-          emissiveIntensity: isCool ? 1.45 : 1.32,
-          roughness: 0.25
-        });
-        const frontWin = new THREE.Mesh(new THREE.PlaneGeometry(shop.len - 1.1, 2.25), winMat);
+        // Distant/secondary storefronts with shared emissive glazing materials (batches all 12 into 2 draw calls!)
+        if (!this._distShopWinMats) {
+          const texCool = this.assets.getSignage('window_lit.jpg');
+          const texWarm = this.assets.getSignage('window_warm.jpg');
+          this._distShopWinMats = {
+            cool: new THREE.MeshStandardMaterial({
+              map: texCool, emissiveMap: texCool, emissive: new THREE.Color(0xdcf0ff), emissiveIntensity: 1.45, roughness: 0.25
+            }),
+            warm: new THREE.MeshStandardMaterial({
+              map: texWarm, emissiveMap: texWarm, emissive: new THREE.Color(0xff9b46), emissiveIntensity: 1.32, roughness: 0.25
+            })
+          };
+        }
+        const frontWin = new THREE.Mesh(new THREE.PlaneGeometry(shop.len - 1.1, 2.25), isCool ? this._distShopWinMats.cool : this._distShopWinMats.warm);
         frontWin.rotation.y = faceRot;
         frontWin.position.set(fx - inward * 0.22, 1.24, shop.z);
         g.add(frontWin);
