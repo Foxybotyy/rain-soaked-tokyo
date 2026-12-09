@@ -3,7 +3,10 @@ import { sampleRoadElevation } from '../road/RoadDamageSystem.js';
 import {
   createConePlasticMaterial,
   createConeReflectiveMaterial,
-  createBikeEnamelMaterial
+  createBikeEnamelMaterial,
+  createTerracottaPotMaterial,
+  createCeramicGlazePotMaterial,
+  createWetLeafMaterial
 } from '../buildings/materials/SignAndPropMaterials.js';
 
 /**
@@ -74,6 +77,26 @@ export function buildStreetProps(worldScene, assetManager, lighting, wetnessUnif
     }
     return bikePaintCache.get(hex);
   };
+
+  // Shared Ultra-Realistic Potted Japanese Storefront Plant Materials (batched into minimal draw calls!)
+  const clayNormalTex = assetManager.pbrSets.get('concrete_wall_006|1x1')?.normalMap || null;
+  const plantTerraMat = createTerracottaPotMaterial(clayNormalTex, wetnessUniforms);
+  const plantCeramicMat = createCeramicGlazePotMaterial(wetnessUniforms);
+  const leafAlbedoTex = assetManager.getPropTexture('leaf_botanical_albedo.jpg', false, THREE.ClampToEdgeWrapping, true);
+  const leafNormalTex = assetManager.getPropTexture('leaf_botanical_normal.jpg', false, THREE.ClampToEdgeWrapping, false);
+  const plantLeafMat = createWetLeafMaterial(leafAlbedoTex, leafNormalTex, wetnessUniforms);
+  const plantSoilMat = new THREE.MeshPhysicalMaterial({
+    color: 0x15100b, roughness: 0.88, metalness: 0.0, clearcoat: 0.26, clearcoatRoughness: 0.34
+  });
+  const plantPebbleMat = new THREE.MeshPhysicalMaterial({
+    color: 0x4b3c2d, roughness: 0.68, metalness: 0.0, clearcoat: 0.36, clearcoatRoughness: 0.28
+  });
+  const plantStemMat = new THREE.MeshPhysicalMaterial({
+    color: 0x203217, roughness: 0.50, metalness: 0.0, clearcoat: 0.42, clearcoatRoughness: 0.22
+  });
+  const plantBarkMat = new THREE.MeshPhysicalMaterial({
+    color: 0x2f2319, roughness: 0.80, metalness: 0.0, clearcoat: 0.22, clearcoatRoughness: 0.36
+  });
 
   function placePart(packKey, partName, x, z, {
     y = null, rotY = 0, rotX = 0, rotZ = 0, scale = 1.0,
@@ -166,6 +189,29 @@ export function buildStreetProps(worldScene, assetManager, lighting, wetnessUnif
     return bike;
   }
 
+  function placeUltraPlant(x, z, variantIndex, { y = 0.034, rotY = 0, scale = 1.0 } = {}) {
+    const partName = variantIndex % 2 === 0 ? 'PottedPlant_Aspidistra' : 'PottedPlant_Shrub';
+    const plant = assetManager.getModelPart('potted_plant_ultra', partName);
+    if (!plant) return null;
+    plant.traverse((ch) => {
+      if (!ch.isMesh || !ch.material) return;
+      const mn = ch.material.name || '';
+      if (mn.includes('Plant_Terracotta')) ch.material = plantTerraMat;
+      else if (mn.includes('Plant_DarkCeramic')) ch.material = plantCeramicMat;
+      else if (mn.includes('Plant_WetSoil')) ch.material = plantSoilMat;
+      else if (mn.includes('Plant_AkadamaPebble')) { ch.material = plantPebbleMat; ch.castShadow = false; }
+      else if (mn.includes('Plant_StemWood')) ch.material = plantStemMat;
+      else if (mn.includes('Plant_BarkWood')) ch.material = plantBarkMat;
+      else if (mn.includes('Plant_LeafBotanical')) ch.material = plantLeafMat;
+    });
+    plant.position.set(x, y, z);
+    plant.rotation.y = rotY;
+    plant.scale.setScalar(scale);
+    group.add(plant);
+    lighting.addContactShadow(x, z, 0.48 * scale, 0.48 * scale, 0.62, rotY);
+    return plant;
+  }
+
   // =========================================================================
   // 1. FOREGROUND RIGHT HERO PROPS (70L Japanese Trash Bin + Ultra Mamachari Bike!)
   // =========================================================================
@@ -235,16 +281,18 @@ export function buildStreetProps(worldScene, assetManager, lighting, wetnessUnif
   placePart('ac_unit', null, -8.20, -17.72, { y: 0.01, rotY: 0.0, shadowSize: 0.95 });
   worldScene.addAudioAnchor('vent', new THREE.Vector3(-7.6, 0.5, -17.7));
 
-  // Potted wet evergreen plants framing shop entrances
+  // Ultra-realistic potted wet Japanese evergreen plants (Aspidistra in hollow terracotta + Shigaraki shrub!)
   const plantSpots = [
     [-2.85, -2.05], [-2.88, -11.95], [2.85, -13.1], [2.85, -16.8],
     [-2.85, -20.5], [2.85, -21.2], [-2.85, -41.5], [2.85, -54.8]
   ];
-  for (const [px, pz] of plantSpots) {
-    placePart('props_kit', 'PottedPlant', px, pz, {
-      y: 0.032, rotY: px * 2.1 + pz, scale: 0.92 + (Math.abs(pz % 3) * 0.08), shadowSize: 0.46
+  plantSpots.forEach(([px, pz], idx) => {
+    placeUltraPlant(px, pz, idx, {
+      y: 0.034,
+      rotY: px * 2.1 + pz,
+      scale: 0.94 + ((idx * 37) % 10) * 0.015
     });
-  }
+  });
 
   // Additional parked neighborhood Mamachari bicycles in varied authentic Japanese city-bike finishes!
   placeUltraBicycle(-2.58, -26.2, { y: 0.032, rotY: -Math.PI * 0.45, rotZ: 0.04, paintHex: 0xc2bcb0, brownSaddle: true });  // Cream ivory
