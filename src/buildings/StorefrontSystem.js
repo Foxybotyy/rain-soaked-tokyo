@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { createVendingCabinetMaterial } from '../road/SidewalkMaterial.js';
 import { createBacklitSignMaterial } from './materials/SignAndPropMaterials.js';
+import { buildUltraAwning } from './AwningBuilder.js';
 
 const _sharedSignFrameMats = new Map();
 const _sharedSignTrimMat = new THREE.MeshPhysicalMaterial({
@@ -89,60 +90,24 @@ export function createSignBox(tex, width, height, depth, {
 }
 
 /**
- * Helper: Detailed Japanese Storefront Awning with structural steel support struts, wall mounting plates & front gutter lip
+ * Helper: Delegates to AwningBuilder for true 3D corrugated metal, hollow curved vinyl tent,
+ * and tensioned sloped canvas door & storefront awnings with full underside frames & gutters!
  */
-function createDetailedAwning(width, projection, drop, material, frameMat, { curved = false } = {}) {
-  const group = new THREE.Group();
-
-  if (curved) {
-    const segs = 10;
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.lineTo(0, drop);
-    for (let i = 0; i <= segs; i++) {
-      const a = (i / segs) * (Math.PI * 0.5);
-      shape.lineTo(Math.sin(a) * projection, Math.cos(a) * drop);
-    }
-    shape.lineTo(0, 0);
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 });
-    geo.translate(0, 0, -width * 0.5);
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  } else {
-    const slopeLen = Math.hypot(projection, drop);
-    const slopeAng = Math.atan2(drop, projection);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.046, width), material);
-    roof.position.set(projection * 0.5, drop * 0.5, 0);
-    roof.rotation.z = -slopeAng;
-    roof.castShadow = true;
-    roof.receiveShadow = true;
-    group.add(roof);
-
-    // Front valance / rain drip channel
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.16, width), material);
-    lip.position.set(projection, -0.06, 0);
-    lip.castShadow = true;
-    group.add(lip);
-
-    // Structural diagonal steel support brackets & wall mounting plates!
-    const numBrackets = Math.max(2, Math.round(width / 2.2) + 1);
-    for (let i = 0; i < numBrackets; i++) {
-      const bz = -width * 0.46 + (i / (numBrackets - 1)) * (width * 0.92);
-      const wallPlate = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.34, 0.055), frameMat);
-      wallPlate.position.set(0.014, -0.14, bz);
-      group.add(wallPlate);
-      const horizStrut = new THREE.Mesh(new THREE.BoxGeometry(projection * 0.94, 0.032, 0.032), frameMat);
-      horizStrut.position.set(projection * 0.47, 0.02, bz);
-      group.add(horizStrut);
-      const diagBrace = new THREE.Mesh(new THREE.BoxGeometry(projection * 0.72, 0.026, 0.026), frameMat);
-      diagBrace.position.set(projection * 0.32, -0.14, bz);
-      diagBrace.rotation.z = 0.46;
-      group.add(diagBrace);
-    }
-  }
-  return group;
+function createDetailedAwning(width, projection, drop, material, libMats, {
+  curved = false,
+  corrugated = false,
+  detailed = true
+} = {}) {
+  const style = corrugated ? 'corrugated' : (curved ? 'curved' : 'slopedCanvas');
+  return buildUltraAwning({
+    width,
+    projection,
+    drop,
+    style,
+    coverMat: material,
+    libMats,
+    detailed
+  });
 }
 
 /**
@@ -464,8 +429,11 @@ export class StorefrontSystem {
       }
     }
 
-    // 6. Weathered corrugated steel awning canopy with bolted diagonal steel struts + rain shelter
-    const ramenAwning = createDetailedAwning(4.5, 1.06, 0.44, this.lib.materials.corrugatedAwning, this.lib.materials.rustMetal, { curved: false });
+    // 6. Ultra-realistic 3D corrugated steel door awning canopy (real 3D waves, bolted steel rafters, half-round gutter & corner spout!)
+    const ramenAwning = createDetailedAwning(4.5, 1.06, 0.44, this.lib.materials.corrugatedAwning, this.lib.materials, {
+      corrugated: true,
+      detailed: true
+    });
     ramenAwning.position.set(facadeX, 2.66, zMid);
     g.add(ramenAwning);
     this.world.addShelter(-3.5, -2.20, zEnd, zStart, 2.95);
@@ -556,7 +524,10 @@ export class StorefrontSystem {
       cp.position.set(-3.30, 1.54, -1.12);
       g.add(cp);
     }
-    const aw0 = createDetailedAwning(5.6, 1.08, 0.72, this.lib.materials.awningBrown, this.lib.materials.rustMetal, { curved: true });
+    const aw0 = createDetailedAwning(5.6, 1.08, 0.72, this.lib.materials.awningBrown, this.lib.materials, {
+      curved: true,
+      detailed: true
+    });
     aw0.position.set(-3.34, 2.52, 0.85);
     g.add(aw0);
     this.world.addShelter(-3.5, -2.18, -2.05, 3.75, 2.95);
@@ -567,7 +538,10 @@ export class StorefrontSystem {
 
     // 3. NARROW 3D SHUTTER + DUAL HERO VENDING MACHINES (z = -6.6 to -10.9)
     this.placeRollerShutter(g, { side: -1, facadeX: -3.34, zCenter: -7.52, width: 1.85, rusted: false, detailed: true });
-    const redAw = createDetailedAwning(2.05, 0.85, 0.42, this.lib.materials.awningRed, this.lib.materials.rustMetal);
+    const redAw = createDetailedAwning(2.05, 0.85, 0.42, this.lib.materials.awningRed, this.lib.materials, {
+      curved: false,
+      detailed: true
+    });
     redAw.position.set(-3.34, 2.66, -7.52);
     g.add(redAw);
     this.world.addShelter(-3.5, -2.4, -8.55, -6.5, 2.95);
@@ -718,7 +692,20 @@ export class StorefrontSystem {
           g.add(hi);
         }
       } else {
-        const aw = createDetailedAwning(shop.len - 0.3, 0.94, 0.44, shop.awning, this.lib.materials.rustMetal, { curved: !!shop.curved });
+        const isNearDetailed = shop.z > -48 && shop.z < 10;
+        const useCorr = shop.type === 'shutter' && !shop.curved && idx % 3 === 0;
+        const aw = createDetailedAwning(
+          shop.len - 0.3,
+          0.94,
+          0.44,
+          useCorr ? this.lib.materials.corrugatedAwning : shop.awning,
+          this.lib.materials,
+          {
+            curved: !!shop.curved,
+            corrugated: useCorr,
+            detailed: isNearDetailed
+          }
+        );
         aw.position.set(fx, 2.66, shop.z);
         if (shop.side === 1) aw.rotation.y = Math.PI;
         g.add(aw);

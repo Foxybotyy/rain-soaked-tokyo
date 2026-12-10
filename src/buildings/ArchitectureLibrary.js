@@ -6,6 +6,7 @@ import { createWetMetalMaterial } from './materials/WetMetalMaterial.js';
 import { createCeramicTileMaterial } from './materials/CeramicTileMaterial.js';
 import { createBrickWallMaterial } from './materials/BrickWallMaterial.js';
 import { createArchitecturalGlassMaterial } from './materials/ArchitecturalGlassMaterial.js';
+import { createAwningFabricMaterial } from './materials/AwningFabricMaterial.js';
 import { createACUnitMaterial } from './materials/SignAndPropMaterials.js';
 import { createNorenMaterial, createPaperLanternMaterial } from '../materials/WetGlass.js';
 
@@ -96,11 +97,14 @@ export class ArchitectureLibrary {
       tint: 0x3b3e42, uvScale: [1.1, 1.1], metalness: 0.72, roughnessBase: 0.46, rustAmount: 0.48, useWorldUV: true
     });
     this.materials.corrugatedAwning = createWetMetalMaterial(corrIron, this.u, {
-      tint: 0x302622, uvScale: [1.5, 1.0], metalness: 0.62, roughnessBase: 0.46, rustAmount: 0.35, useWorldUV: false
+      tint: 0x3b312c, uvScale: [1.5, 1.0], metalness: 0.66, roughnessBase: 0.44, rustAmount: 0.42, useWorldUV: false
     });
+    // DoubleSide so underside of 3D corrugated steel roof waves renders crisply when standing beneath door awnings!
+    this.materials.corrugatedAwning.side = THREE.DoubleSide;
     this.materials.galvanized = createWetMetalMaterial(corrIron, this.u, {
       tint: 0x7b8085, uvScale: [0.8, 0.8], metalness: 0.78, roughnessBase: 0.42, rustAmount: 0.22, useWorldUV: true
     });
+    this.materials.galvanized.side = THREE.DoubleSide;
 
     // Architectural IOR 1.50 dielectric glass variants (Clear rain-beaded, Warm condensed restaurant, Frosted privacy)
     this.materials.glassClear = createArchitecturalGlassMaterial(this.u, {
@@ -113,11 +117,22 @@ export class ArchitectureLibrary {
       variant: 'frosted', tint: 0xdde5ea, opacity: 0.54, roughness: 0.34
     });
 
-    // Fabric awnings & architectural trims
-    this.materials.awningBrown = new THREE.MeshStandardMaterial({ color: 0x261a15, roughness: 0.58, metalness: 0.05 });
-    this.materials.awningRed = new THREE.MeshStandardMaterial({ color: 0x7c221b, roughness: 0.56, metalness: 0.04 });
-    this.materials.awningBlue = new THREE.MeshStandardMaterial({ color: 0x1e3d68, roughness: 0.56, metalness: 0.04 });
-    this.materials.awningGreen = new THREE.MeshStandardMaterial({ color: 0x204533, roughness: 0.58, metalness: 0.04 });
+    // Ultra-realistic TSL wet Japanese vinyl-canvas awning fabrics (weave, welded roll seams, UV fade, rain sheen!)
+    this.materials.awningBrown = createAwningFabricMaterial(this.u, {
+      tint: 0x312018, fadeAmount: 0.24, grimeAmount: 0.92, glossBase: 0.32, isVinyl: true
+    });
+    this.materials.awningRed = createAwningFabricMaterial(this.u, {
+      tint: 0x82241c, fadeAmount: 0.26, grimeAmount: 0.84, glossBase: 0.36, isVinyl: true
+    });
+    this.materials.awningBlue = createAwningFabricMaterial(this.u, {
+      tint: 0x1e3f6b, fadeAmount: 0.22, grimeAmount: 0.80, glossBase: 0.34, isVinyl: true
+    });
+    this.materials.awningGreen = createAwningFabricMaterial(this.u, {
+      tint: 0x1f4835, fadeAmount: 0.24, grimeAmount: 0.86, glossBase: 0.30, isVinyl: true
+    });
+    this.materials.awningPiping = new THREE.MeshPhysicalMaterial({
+      color: 0xc8c2b4, roughness: 0.46, metalness: 0.04, clearcoat: 0.38, clearcoatRoughness: 0.22
+    });
     this.materials.darkMetal = new THREE.MeshStandardMaterial({ color: 0x1a1b1e, roughness: 0.44, metalness: 0.78 });
     this.materials.rustMetal = new THREE.MeshStandardMaterial({ color: 0x2e231d, roughness: 0.66, metalness: 0.62 });
     this.materials.pipePVC = new THREE.MeshStandardMaterial({ color: 0x3f4144, roughness: 0.46, metalness: 0.18 });
