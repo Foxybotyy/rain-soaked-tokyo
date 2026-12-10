@@ -17,6 +17,7 @@ export class UIManager {
     this.el = {
       loading: document.getElementById('loading-overlay'),
       loadingBar: document.getElementById('loading-bar-fill'),
+      loadingPct: document.getElementById('loading-pct'),
       loadingStatus: document.getElementById('loading-status'),
       compatBanner: document.getElementById('compat-banner'),
       hint: document.getElementById('controls-hint'),
@@ -98,13 +99,14 @@ export class UIManager {
     };
   }
 
-  setLoadingProgress(pct, label) {
-    if (this.el.loadingBar) this.el.loadingBar.style.width = `${Math.round(pct * 100)}%`;
-    if (this.el.loadingStatus && label) this.el.loadingStatus.textContent = label;
+  setLoadingProgress(pct) {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct * 100)));
+    if (this.el.loadingBar) this.el.loadingBar.style.width = `${clamped}%`;
+    if (this.el.loadingPct) this.el.loadingPct.textContent = `${clamped}%`;
   }
 
   finishLoading(backendLabel, isWebGPU) {
-    this.setLoadingProgress(1, 'Ready');
+    this.setLoadingProgress(1);
     if (this.el.rendererMeta) {
       this.el.rendererMeta.textContent = `${backendLabel} · Three.js r187`;
     }
@@ -120,10 +122,10 @@ export class UIManager {
       if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
         this.el.touchControls.classList.remove('hidden');
       }
-      setTimeout(() => this.el.loading.classList.add('hidden'), 900);
+      setTimeout(() => this.el.loading.classList.add('hidden'), 950);
       // Gradually fade out first-entry movement instructions
       setTimeout(() => this.el.hint.classList.add('faded'), 8500);
-    }, 250);
+    }, 450);
   }
 
   _bindControls() {

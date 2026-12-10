@@ -347,5 +347,8 @@ async function bootstrap() {
 bootstrap().catch((err) => {
   console.error('Rain-Soaked Tokyo initialization failed:', err);
   const status = document.getElementById('loading-status');
-  if (status) status.textContent = `Renderer error: ${err.message || err}`;
+  if (status) {
+    status.textContent = `Renderer error: ${err.message || err}`;
+    status.classList.remove('hidden');
+  }
 });
