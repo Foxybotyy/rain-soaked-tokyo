@@ -21,6 +21,7 @@ export class FirstPersonControls {
     this.enabled = true;
     this.walkSpeed = 1.45;
     this.eyeHeight = REFERENCE_CAMERA.position.y;
+    this._customHeight = null; // Preserves Digit2-7 & Debug camera heights until user walks or presses 1!
     this.headBobEnabled = true;
     this.onFootstep = null;
 
@@ -45,15 +46,25 @@ export class FirstPersonControls {
     this._bindEvents();
   }
 
-  syncAnglesFromCamera() {
+  syncAnglesFromCamera(preserveHeight = false) {
     const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
     this.yaw = euler.y;
     this.pitch = THREE.MathUtils.clamp(euler.x, -Math.PI * 0.44, Math.PI * 0.44);
+    this._customHeight = preserveHeight ? this.camera.position.y : null;
+  }
+
+  releasePointerLock() {
+    if (document.pointerLockElement === this.domElement && document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+    this._dragging = false;
   }
 
   _bindEvents() {
     window.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+      // Ignore modified shortcuts (Ctrl+Shift+D/B/R, Ctrl+C, etc.) so debug hotkeys never strafe the player!
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       this.keys.add(e.code);
       if (this.audio) this.audio.unlock();
     });
@@ -150,7 +161,7 @@ export class FirstPersonControls {
     this.camera.position.copy(REFERENCE_CAMERA.position);
     this.camera.lookAt(REFERENCE_CAMERA.target);
     this.velocity.set(0, 0, 0);
-    this.syncAnglesFromCamera();
+    this.syncAnglesFromCamera(false);
   }
 
   update(dt, wetness = 0.82) {
@@ -181,6 +192,8 @@ export class FirstPersonControls {
     desired.addScaledVector(right, moveR);
     if (desired.lengthSq() > 0.0001) {
       desired.normalize().multiplyScalar(maxSpeed);
+      // Walking manually smoothly stands the viewer back up from any macro/custom inspection height!
+      this._customHeight = null;
     }
 
     // Smooth human inertia (gentle acceleration & natural deceleration!)
@@ -221,12 +234,16 @@ export class FirstPersonControls {
       }
     }
 
-    // Smoothly track road elevation + subtle optional breathing/walking head-bob
-    const groundY = Math.max(-0.02, sampleRoadElevation(this.camera.position.x, this.camera.position.z));
-    const bobOffset = this.headBobEnabled && speed > 0.08
-      ? Math.sin(this._bobPhase) * 0.022 * Math.min(1, speed / 1.4)
-      : 0;
-    const targetY = groundY + this.eyeHeight + bobOffset;
-    this.camera.position.y += (targetY - this.camera.position.y) * Math.min(1, dt * 10);
+    // Preserve custom inspection heights (Digit2-7 / 30cm Macro / Upper Facade) until user walks!
+    if (this._customHeight !== null) {
+      this.camera.position.y = this._customHeight;
+    } else {
+      const groundY = Math.max(-0.02, sampleRoadElevation(this.camera.position.x, this.camera.position.z));
+      const bobOffset = this.headBobEnabled && speed > 0.08
+        ? Math.sin(this._bobPhase) * 0.022 * Math.min(1, speed / 1.4)
+        : 0;
+      const targetY = groundY + this.eyeHeight + bobOffset;
+      this.camera.position.y += (targetY - this.camera.position.y) * Math.min(1, dt * 10);
+    }
   }
 }

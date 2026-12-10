@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { REFERENCE_CAMERA } from '../core/Camera.js';
 
 /**
  * Photography Mode:
@@ -13,12 +14,14 @@ export class PhotographyMode {
     this.domElement = domElement;
 
     this.enabled = false;
-    this.fov = 50;
-    this.exposure = 1.05;
-    this.height = 1.66;
+    this.fov = REFERENCE_CAMERA.fov;
+    this.exposure = 0.98;
+    this.height = REFERENCE_CAMERA.position.y;
     this.dofAmount = 0.0;
     this.focusDistance = 10.0;
-    this.filmGrain = 0.020;
+    this.filmGrain = 0.008;
+    this._savedLensDroplets = 0.0;
+    this._savedFilmGrain = 0.008;
 
     this._dragging = false;
     this._last = { x: 0, y: 0 };
@@ -57,14 +60,21 @@ export class PhotographyMode {
     this.height = this.camera.position.y;
     this.fov = this.camera.fov;
     this.exposure = this.renderer.toneMappingExposure;
+    this.filmGrain = this.post.uGrain ? this.post.uGrain.value : 0.008;
+    this._savedFilmGrain = this.filmGrain;
+    this._savedLensDroplets = this.post.uLensDroplets ? this.post.uLensDroplets.value : 0.0;
   }
 
   exit() {
     this.enabled = false;
     this._dragging = false;
-    this.camera.fov = 50;
+    this.camera.fov = REFERENCE_CAMERA.fov;
     this.camera.updateProjectionMatrix();
+    this.dofAmount = 0.0;
     this.post.setDepthOfField(0.0, this.focusDistance);
+    this.post.setFilmGrain(this._savedFilmGrain);
+    // Restore pre-Photography-Mode lens droplet setting so Photo lens FX don't leak into Walk mode!
+    this.post.setLensDroplets(this._savedLensDroplets);
   }
 
   setFOV(val) {

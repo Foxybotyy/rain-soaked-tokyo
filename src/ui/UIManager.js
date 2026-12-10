@@ -67,7 +67,6 @@ export class UIManager {
       tLightning: document.getElementById('toggle-lightning'),
       sLightFreq: document.getElementById('slider-lightning-freq'),
       vLightFreq: document.getElementById('val-lightning-freq'),
-      tActivity: document.getElementById('toggle-activity'),
       tAudio: document.getElementById('toggle-audio'),
       // Actions
       btnFullscreen: document.getElementById('btn-fullscreen'),
@@ -286,11 +285,6 @@ export class UIManager {
       this.el.vSpeed.textContent = `${v.toFixed(2)} m/s`;
       this.app.fpControls.walkSpeed = v;
     });
-    if (this.el.tActivity) {
-      this.el.tActivity.addEventListener('change', (e) => {
-        if (this.app.characters) this.app.characters.setEnabled(e.target.checked);
-      });
-    }
     this.el.tAudio.addEventListener('change', (e) => {
       this.app.audio.unlock();
       this.app.audio.setEnabled(e.target.checked);
@@ -355,7 +349,6 @@ export class UIManager {
         const v = parseFloat(e.target.value);
         this.el.vpLens.textContent = `${Math.round(v * 100)}%`;
         if (this.app.post) this.app.post.setLensDroplets(v);
-        if (this.el.tLensDrops) this.el.tLensDrops.checked = v > 0.01;
       });
     }
     this.el.btnPhotoExit.addEventListener('click', () => this.setCameraMode('walk'));
@@ -365,7 +358,9 @@ export class UIManager {
 
   _bindKeyboard() {
     window.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+      // Ignore browser/dev modifier combos (Ctrl+P, Ctrl+F, Ctrl+Shift+D/B/R, etc.)!
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === 'KeyH') {
         this.toggleHideUI();
       } else if (e.code === 'KeyP') {
@@ -385,37 +380,37 @@ export class UIManager {
         this.setCameraMode('walk');
         this.app.camera.position.set(0.35, 1.48, -1.2);
         this.app.camera.lookAt(-2.9, 1.55, -7.2);
-        this.app.fpControls.syncAnglesFromCamera();
+        this.app.fpControls.syncAnglesFromCamera(true);
       } else if (e.code === 'Digit3') {
         // Low-angle wet asphalt & puddle reflection study
         this.setCameraMode('walk');
         this.app.camera.position.set(0.52, 0.52, 1.2);
         this.app.camera.lookAt(-0.85, 1.35, -18.0);
-        this.app.fpControls.syncAnglesFromCamera();
+        this.app.fpControls.syncAnglesFromCamera(true);
       } else if (e.code === 'Digit4') {
         // Midground Yakitori Izakaya lanterns & walkable Left Side Alley
         this.setCameraMode('walk');
         this.app.camera.position.set(0.55, 1.66, -12.5);
         this.app.camera.lookAt(-3.6, 1.85, -18.8);
-        this.app.fpControls.syncAnglesFromCamera();
+        this.app.fpControls.syncAnglesFromCamera(true);
       } else if (e.code === 'Digit5') {
         // 30cm extreme ground-level macro inspection (pothole, sunken Tokyo manhole, 4K aggregate, puddle edge & open grate!)
         this.setCameraMode('walk');
         this.app.camera.position.set(0.32, 0.32, -0.45);
         this.app.camera.lookAt(-0.18, 0.02, -4.2);
-        this.app.fpControls.syncAnglesFromCamera();
+        this.app.fpControls.syncAnglesFromCamera(true);
       } else if (e.code === 'Digit6') {
         // Close-up of open-slotted cast-iron drainage grate, beveled curb, concrete joints & wet leaves!
         this.setCameraMode('walk');
         this.app.camera.position.set(1.55, 0.58, -0.65);
         this.app.camera.lookAt(2.38, -0.02, -2.15);
-        this.app.fpControls.syncAnglesFromCamera();
+        this.app.fpControls.syncAnglesFromCamera(true);
       } else if (e.code === 'Digit7') {
         // Upper architectural inspection: recessed 3D windows, balconies, A/C brackets, exhaust ducts & rooftops!
         this.setCameraMode('walk');
         this.app.camera.position.set(1.65, 2.35, -3.5);
         this.app.camera.lookAt(-3.35, 5.4, -12.5);
-        this.app.fpControls.syncAnglesFromCamera();
+        this.app.fpControls.syncAnglesFromCamera(true);
       }
     });
   }
@@ -437,12 +432,18 @@ export class UIManager {
 
   toggleSettings(force) {
     this.settingsOpen = force !== undefined ? force : !this.settingsOpen;
+    if (this.settingsOpen) {
+      this.app.fpControls?.releasePointerLock();
+    }
     if (this.settingsOpen && this.mode === 'photo') {
       this.el.photoPanel.classList.add('hidden');
     } else if (!this.settingsOpen && this.mode === 'photo' && !this.uiHidden) {
       this.el.photoPanel.classList.remove('hidden');
     }
     this.el.settingsPanel.classList.toggle('hidden', !this.settingsOpen || this.uiHidden);
+    if (!this.settingsOpen && document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.blur?.();
+    }
   }
 
   toggleHideUI() {
@@ -461,7 +462,18 @@ export class UIManager {
   }
 
   setCameraMode(nextMode) {
-    if (this.mode === 'photo') this.app.photoMode.exit();
+    if (this.mode === 'photo') {
+      this.app.photoMode.exit();
+      // Sync restored Settings lens droplet toggle & Photo DOF slider cleanly after leaving Photo mode
+      this.el.pDof.value = 0;
+      this.el.vpDof.textContent = '0.00';
+      const curLens = this.app.post?.uLensDroplets ? this.app.post.uLensDroplets.value : 0;
+      if (this.el.tLensDrops) this.el.tLensDrops.checked = curLens > 0.01;
+      if (this.el.pLens) {
+        this.el.pLens.value = curLens;
+        this.el.vpLens.textContent = `${Math.round(curLens * 100)}%`;
+      }
+    }
     if (this.mode === 'cinematic') this.app.cinematic.stop();
 
     this.mode = nextMode;
@@ -471,13 +483,18 @@ export class UIManager {
 
     if (nextMode === 'walk') {
       this.app.fpControls.enabled = true;
-      this.app.fpControls.syncAnglesFromCamera();
+      this.app.fpControls.syncAnglesFromCamera(false);
       this.el.photoPanel.classList.add('hidden');
+      if (document.activeElement && document.activeElement !== document.body) {
+        document.activeElement.blur?.();
+      }
     } else if (nextMode === 'cinematic') {
+      this.app.fpControls.releasePointerLock();
       this.app.fpControls.enabled = false;
       this.app.cinematic.start();
       this.el.photoPanel.classList.add('hidden');
     } else if (nextMode === 'photo') {
+      this.app.fpControls.releasePointerLock();
       this.app.fpControls.enabled = false;
       this.app.photoMode.enter();
       this.settingsOpen = false;
@@ -486,11 +503,27 @@ export class UIManager {
       this.el.vpHeight.textContent = `${this.app.camera.position.y.toFixed(2)} m`;
       this.el.pFov.value = Math.round(this.app.camera.fov);
       this.el.vpFov.textContent = `${Math.round(this.app.camera.fov)}°`;
+      const curExp = this.app.renderer.toneMappingExposure;
+      this.el.pExp.value = curExp;
+      this.el.vpExp.textContent = curExp.toFixed(2);
+      const curGrain = this.app.post?.uGrain ? this.app.post.uGrain.value : 0.008;
+      this.el.pGrain.value = curGrain;
+      this.el.vpGrain.textContent = curGrain.toFixed(3);
+      const curLens = this.app.post?.uLensDroplets ? this.app.post.uLensDroplets.value : 0;
+      if (this.el.pLens) {
+        this.el.pLens.value = curLens;
+        this.el.vpLens.textContent = `${Math.round(curLens * 100)}%`;
+      }
       if (!this.uiHidden) this.el.photoPanel.classList.remove('hidden');
     }
   }
 
   resetDefaults() {
+    // Close any open developer inspection panels cleanly first
+    if (this.app.roadDebug?.visible) this.app.roadDebug.setVisible(false);
+    if (this.app.buildingDebug?.visible) this.app.buildingDebug.setVisible(false);
+    if (this.app.rainDebug?.visible) this.app.rainDebug.setVisible(false);
+
     const def = WEATHER_PRESETS.lightRain;
     if (this.app.rainManager) {
       this.app.rainManager.surfaceWetness.releaseManualOverrides();
@@ -503,6 +536,8 @@ export class UIManager {
       this.app.rainManager.windField.setTurbulence(0.36);
     }
     this.app.weather.setPreset('lightRain');
+    this.app.weather.setLightningFlashesAllowed(true);
+    this.app.weather.setLightningFrequency(1.0);
     this.el.weatherButtons.forEach((b) => b.classList.toggle('active', b.dataset.weather === 'lightRain'));
     this.el.shutterButtons.forEach((b) => b.classList.toggle('active', b.dataset.shutter === '60'));
     this._syncWeatherSliders(def.rain, def.wetness, def.puddleLevel, def.fog, def.wind);
@@ -515,21 +550,41 @@ export class UIManager {
     if (this.el.sWindTurb) { this.el.sWindTurb.value = 0.36; this.el.vWindTurb.textContent = '36%'; }
     if (this.el.tLensDrops) this.el.tLensDrops.checked = false;
     if (this.el.pLens) { this.el.pLens.value = 0; this.el.vpLens.textContent = '0%'; }
+    if (this.el.tLightning) this.el.tLightning.checked = true;
+    if (this.el.sLightFreq) { this.el.sLightFreq.value = 1.0; this.el.vLightFreq.textContent = '1.0x'; }
     if (this.app.post) this.app.post.setLensDroplets(0.0);
+
+    // Reset Graphics Quality back to default High!
+    if (this.app.setQuality) {
+      this.app.setQuality('high');
+      this.el.qualityButtons.forEach((b) => b.classList.toggle('active', b.dataset.quality === 'high'));
+    }
+
+    // Reset Audio volumes cleanly
+    if (this.app.audio) {
+      this.app.audio.setVolume(0.70);
+      this.app.audio.setRainVolume(1.0);
+    }
+    this.el.sVol.value = 0.70;
+    this.el.vVol.textContent = '70%';
+    if (this.el.sRainVol) { this.el.sRainVol.value = 1.0; this.el.vRainVol.textContent = '100%'; }
 
     this.app.renderer.toneMappingExposure = 0.98;
     this.el.sExp.value = 0.98;
     this.el.vExp.textContent = '0.98';
+    this.el.pExp.value = 0.98;
+    this.el.vpExp.textContent = '0.98';
 
     this.app.fpControls.walkSpeed = 1.45;
     this.el.sSpeed.value = 1.45;
     this.el.vSpeed.textContent = '1.45 m/s';
 
-    if (this.el.tActivity) this.el.tActivity.checked = false;
-    if (this.app.characters) this.app.characters.setEnabled(false);
-
     this.app.post.setFilmGrain(0.008);
+    this.el.pGrain.value = 0.008;
+    this.el.vpGrain.textContent = '0.008';
     this.app.post.setDepthOfField(0.0, 10.0);
+    this.el.pDof.value = 0;
+    this.el.vpDof.textContent = '0.00';
 
     this.setCameraMode('walk');
     this.app.fpControls.resetToReference();

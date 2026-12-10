@@ -277,8 +277,8 @@ async function bootstrap() {
     elapsed += dt;
     frameIndex++;
 
-    // Smart Shadow Caching: refresh shadows at ~6Hz for slow walking pedestrians while saving 90% shadow GPU cost!
-    if (frameIndex % 10 === 0) {
+    // Smart Shadow Caching: 2Hz refresh for gently swaying lanterns + instant refresh when LightingSystem switches nearest shadow lamp!
+    if (frameIndex % 30 === 0) {
       renderer.shadowMap.needsUpdate = true;
     }
 

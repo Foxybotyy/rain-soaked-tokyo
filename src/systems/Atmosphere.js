@@ -30,6 +30,8 @@ export class AtmosphereSystem {
 
     this.uFogAmount = uniform(0.36);
     this.uMistStrength = uniform(0.055);
+    this.uDaylightMix = uniform(0.0);
+    this.daylightOverride = false;
 
     // Crisp foreground, gently dissolving misty 150m Tokyo backstreet horizon!
     this.fog = new THREE.FogExp2(0x10141c, 0.0105);
@@ -53,11 +55,18 @@ export class AtmosphereSystem {
     const cloudUV = vec2(dir.x, dir.z).div(dir.y.add(0.28)).mul(1.85).add(vec2(time.mul(0.012), time.mul(0.008)));
     const clouds = mx_fractal_noise_float(cloudUV, 2, 2.05, 0.52, 0.5).add(0.5);
 
-    // Muted overcast Tokyo night sky (matches dark moody sky in reference photo)
-    const horizonCol = vec3(0.072, 0.080, 0.098);
-    const zenithCol = vec3(0.018, 0.022, 0.032);
-    const cloudLit = mix(horizonCol, zenithCol, smoothstep(0.0, 0.85, horizon));
-    const cloudMod = mix(float(0.76), float(1.22), clamp(clouds, 0.0, 1.0));
+    // Muted overcast Tokyo night sky matched seamlessly to horizon fog (eliminates horizontal sky/fog seam!)
+    const nightHorizon = vec3(0.064, 0.076, 0.098);
+    const nightZenith = vec3(0.018, 0.022, 0.032);
+    const nightSky = mix(nightHorizon, nightZenith, smoothstep(0.0, 0.85, horizon));
+
+    // Neutral overcast daylight inspection sky (matches daylight fog color smoothly — zero sharp cutoff!)
+    const dayHorizon = vec3(0.56, 0.61, 0.68);
+    const dayZenith = vec3(0.42, 0.49, 0.58);
+    const daySky = mix(dayHorizon, dayZenith, smoothstep(0.0, 0.85, horizon));
+
+    const cloudLit = mix(nightSky, daySky, this.uDaylightMix);
+    const cloudMod = mix(float(0.78), float(1.18), clamp(clouds, 0.0, 1.0));
 
     const flashBoost = vec3(0.45, 0.55, 0.72).mul(this.wetnessUniforms.uLightningFlash).mul(clouds.mul(0.75).add(0.25));
     skyMat.colorNode = cloudLit.mul(cloudMod).add(flashBoost);
@@ -186,11 +195,24 @@ export class AtmosphereSystem {
     }
   }
 
+  setDaylightMode(enabled) {
+    this.daylightOverride = Boolean(enabled);
+    this.uDaylightMix.value = this.daylightOverride ? 1.0 : 0.0;
+    if (this.daylightOverride) {
+      this.fog.color.setHex(0x8c98a8);
+      this.fog.density = 0.0022;
+    } else {
+      this.fog.color.setHex(0x10141c);
+    }
+  }
+
   update(elapsedTime, fogSlider, windIntensity, rainIntensity = 0.25) {
     // Rain-density-dependent humid atmospheric extinction (Section 22):
-    // Keeps foreground razor-sharp while distant street fades smoothly into rainy Tokyo haze!
-    const rainHaze = Math.pow(Math.max(0, rainIntensity), 1.25) * 0.0095;
-    this.fog.density = 0.0042 + fogSlider * 0.0155 + rainHaze;
+    // Preserve clear low fog during developer Daylight Inspect mode!
+    if (!this.daylightOverride) {
+      const rainHaze = Math.pow(Math.max(0, rainIntensity), 1.25) * 0.0095;
+      this.fog.density = 0.0042 + fogSlider * 0.0155 + rainHaze;
+    }
     this.uFogAmount.value = fogSlider;
 
     // Streetlight moisture scattering rises organically with atmospheric moisture & rain density (Section 23)

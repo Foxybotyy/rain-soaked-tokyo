@@ -112,7 +112,7 @@ export class RoadDebug {
       this.app.ui.setCameraMode('walk');
       this.app.camera.position.set(0.32, 0.32, -0.45);
       this.app.camera.lookAt(-0.18, 0.02, -4.2);
-      this.app.fpControls.syncAnglesFromCamera();
+      this.app.fpControls.syncAnglesFromCamera(true);
     });
     el.querySelector('#rd-cam-ref').addEventListener('click', () => {
       this.app.ui.setCameraMode('walk');
@@ -175,11 +175,22 @@ export class RoadDebug {
   }
 
   setVisible(show) {
-    this.visible = show;
-    this.panel.style.display = show ? 'block' : 'none';
-    if (!show && this.daylightActive) {
-      this.toggleDaylight();
+    const next = Boolean(show);
+    if (next) {
+      if (this.app.buildingDebug?.visible) this.app.buildingDebug.setVisible(false);
+      if (this.app.rainDebug?.visible) this.app.rainDebug.setVisible(false);
+      this.app.fpControls?.releasePointerLock();
+    } else {
+      if (this.daylightActive) this.toggleDaylight();
+      this.setDebugMode(0);
+      if (this.asphaltMaterial.wireframe) {
+        this.asphaltMaterial.wireframe = false;
+        const wBtn = this.panel.querySelector('#rd-wireframe');
+        if (wBtn) wBtn.textContent = 'Wireframe: OFF';
+      }
     }
+    this.visible = next;
+    this.panel.style.display = next ? 'block' : 'none';
   }
 
   setDebugMode(modeId) {
@@ -198,14 +209,15 @@ export class RoadDebug {
         dirInt: this.lighting.skyDirLight.intensity,
         dirCol: this.lighting.skyDirLight.color.getHex(),
         envInt: this.app.worldScene.scene.environmentIntensity,
-        fogCol: this.atmosphere.fog.color.getHex()
+        bgCol: this.app.worldScene.scene.background.getHex()
       };
       this.lighting.hemiLight.color.setHex(0xd8e4f0);
       this.lighting.hemiLight.intensity = 2.6;
       this.lighting.skyDirLight.color.setHex(0xf4f6fa);
       this.lighting.skyDirLight.intensity = 2.2;
       this.app.worldScene.scene.environmentIntensity = 1.1;
-      this.atmosphere.fog.color.setHex(0x8a95a5);
+      this.app.worldScene.scene.background.setHex(0x8c98a8);
+      this.atmosphere.setDaylightMode(true);
       btn.style.background = '#3d4f6b';
       btn.textContent = 'Daylight: ON';
     } else if (this._savedNightState) {
@@ -215,7 +227,8 @@ export class RoadDebug {
       this.lighting.skyDirLight.color.setHex(s.dirCol);
       this.lighting.skyDirLight.intensity = s.dirInt;
       this.app.worldScene.scene.environmentIntensity = s.envInt;
-      this.atmosphere.fog.color.setHex(s.fogCol);
+      this.app.worldScene.scene.background.setHex(s.bgCol);
+      this.atmosphere.setDaylightMode(false);
       btn.style.background = '#1d2330';
       btn.textContent = 'Daylight Inspect';
     }

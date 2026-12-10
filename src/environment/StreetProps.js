@@ -208,6 +208,7 @@ export function buildStreetProps(worldScene, assetManager, lighting, wetnessUnif
     plant.rotation.y = rotY;
     plant.scale.setScalar(scale);
     group.add(plant);
+    worldScene.addCollider(x - 0.19 * scale, x + 0.19 * scale, z - 0.19 * scale, z + 0.19 * scale);
     lighting.addContactShadow(x, z, 0.48 * scale, 0.48 * scale, 0.62, rotY);
     return plant;
   }
@@ -246,6 +247,7 @@ export function buildStreetProps(worldScene, assetManager, lighting, wetnessUnif
   if (alleyWireBin) {
     alleyWireBin.position.set(-4.35, 0.015, -19.55);
     group.add(alleyWireBin);
+    worldScene.addCollider(-4.60, -4.10, -19.80, -19.30);
     lighting.addContactShadow(-4.35, -19.55, 0.56, 0.56, 0.58);
   }
   const midRightBin = assetManager.getModelPart('poles_and_bins', 'StreetTrashBin');
@@ -260,6 +262,7 @@ export function buildStreetProps(worldScene, assetManager, lighting, wetnessUnif
     midRightBin.position.set(2.82, 0.036, -20.4);
     midRightBin.rotation.y = -Math.PI * 0.52;
     group.add(midRightBin);
+    worldScene.addCollider(2.54, 3.10, -20.68, -20.12);
     lighting.addContactShadow(2.82, -20.4, 0.76, 0.76, 0.60);
   }
 
@@ -272,9 +275,9 @@ export function buildStreetProps(worldScene, assetManager, lighting, wetnessUnif
   // 2. STORYTELLING CLUSTERS ALONG STOREFRONTS & WALKABLE SIDE ALLEYS
   // =========================================================================
   // Left Alley #1 Service Backstage (x = -4.2 to -14, z = -17.7 to -19.8)
-  placePart('props_kit', 'BeerCrate', -4.25, -17.80, { y: 0.01, rotY: 0.08, shadowSize: 0.65 });
+  placePart('props_kit', 'BeerCrate', -4.25, -17.80, { y: 0.01, rotY: 0.08, colliderRadius: 0.25, shadowSize: 0.65 });
   placePart('props_kit', 'BeerCrate', -4.25, -17.80, { y: 0.31, rotY: 0.04 });
-  placePart('props_kit', 'BeerCrate', -4.78, -17.78, { y: 0.01, rotY: -0.12, shadowSize: 0.65 });
+  placePart('props_kit', 'BeerCrate', -4.78, -17.78, { y: 0.01, rotY: -0.12, colliderRadius: 0.25, shadowSize: 0.65 });
   placePart('props_kit', 'GasCylinder', -5.65, -17.72, { y: 0.01, rotY: 0.4, colliderRadius: 0.24, shadowSize: 0.55 });
   placePart('props_kit', 'GasCylinder', -6.05, -17.72, { y: 0.01, rotY: 1.2, colliderRadius: 0.24, shadowSize: 0.55 });
   placePart('ac_unit', null, -7.25, -17.72, { y: 0.01, rotY: 0.0, shadowSize: 0.95 });
@@ -314,9 +317,9 @@ export function buildStreetProps(worldScene, assetManager, lighting, wetnessUnif
   placePart('props_kit', 'GarbageBag', 2.75, -58.0, { y: 0.028, scale: 0.92, shadowSize: 0.55 });
 
   // Extra beer crates & gas cylinders by midground/far izakayas
-  placePart('props_kit', 'BeerCrate', 2.86, -54.2, { y: 0.03, rotY: 0.05, shadowSize: 0.65 });
+  placePart('props_kit', 'BeerCrate', 2.86, -54.2, { y: 0.03, rotY: 0.05, colliderRadius: 0.25, shadowSize: 0.65 });
   placePart('props_kit', 'BeerCrate', 2.86, -54.2, { y: 0.33, rotY: -0.06 });
-  placePart('props_kit', 'GasCylinder', 4.35, -38.4, { y: 0.01, rotY: 0.2, shadowSize: 0.55 });
+  placePart('props_kit', 'GasCylinder', 4.35, -38.4, { y: 0.01, rotY: 0.2, colliderRadius: 0.24, shadowSize: 0.55 });
 
   scene.add(group);
   return group;

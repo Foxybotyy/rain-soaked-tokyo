@@ -12,6 +12,7 @@ const RAIN_DEBUG_MODES = [
  * RainDebug — Developer-Only Hidden Rainfall Simulation Inspector (Section 33).
  * Completely hidden from the public interface by default.
  * Toggle via `Ctrl + Shift + R` or launch with `?rainDebug=1`.
+ * Closing cleanly restores optical mode, 1.0x speed, daylight off, and all toggles.
  */
 export class RainDebug {
   constructor({ app, rainManager, weather, lighting, atmosphere, post }) {
@@ -104,12 +105,7 @@ export class RainDebug {
 
     el.querySelectorAll('.rn-spd').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const spd = parseFloat(btn.dataset.spd);
-        this.rain.setTimeScale(spd);
-        el.querySelectorAll('.rn-spd').forEach((b) => {
-          b.style.background = b === btn ? '#26374a' : '#1a202c';
-          b.style.borderColor = b === btn ? '#8db9e6' : 'rgba(255,255,255,0.16)';
-        });
+        this._setSpeedUI(parseFloat(btn.dataset.spd));
       });
     });
 
@@ -117,15 +113,16 @@ export class RainDebug {
     el.querySelector('#rn-bolt').addEventListener('click', () => this.weather.triggerLightningNow());
 
     el.querySelector('#rn-cam-lamp').addEventListener('click', () => {
+      this.app.ui.setCameraMode('walk');
       this.app.camera.position.set(0.35, 1.55, -7.2);
       this.app.camera.lookAt(-1.85, 5.9, -11.4);
-      if (this.app.fpControls) this.app.fpControls.syncAnglesFromCamera();
+      if (this.app.fpControls) this.app.fpControls.syncAnglesFromCamera(true);
     });
     el.querySelector('#rn-cam-awning').addEventListener('click', () => {
-      // Stand directly underneath the Hero Ramen shop awning looking outward into the rain!
+      this.app.ui.setCameraMode('walk');
       this.app.camera.position.set(-2.72, 1.66, -4.35);
       this.app.camera.lookAt(0.6, 1.75, -10.5);
-      if (this.app.fpControls) this.app.fpControls.syncAnglesFromCamera();
+      if (this.app.fpControls) this.app.fpControls.syncAnglesFromCamera(true);
     });
 
     el.querySelector('#rn-t-rain').addEventListener('change', (e) => this.rain.setRainEnabled(e.target.checked));
@@ -141,6 +138,15 @@ export class RainDebug {
     });
   }
 
+  _setSpeedUI(spd) {
+    this.rain.setTimeScale(spd);
+    this.el.querySelectorAll('.rn-spd').forEach((b) => {
+      const match = Math.abs(parseFloat(b.dataset.spd) - spd) < 0.01;
+      b.style.background = match ? '#26374a' : '#1a202c';
+      b.style.borderColor = match ? '#8db9e6' : 'rgba(255,255,255,0.16)';
+    });
+  }
+
   _bindShortcut() {
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.shiftKey && e.code === 'KeyR') {
@@ -151,7 +157,21 @@ export class RainDebug {
   }
 
   setVisible(show) {
-    this.visible = Boolean(show);
+    const next = Boolean(show);
+    if (next) {
+      // Close sibling dev panels first so they never stack or corrupt saved night lighting!
+      if (this.app.roadDebug?.visible) this.app.roadDebug.setVisible(false);
+      if (this.app.buildingDebug?.visible) this.app.buildingDebug.setVisible(false);
+      this.app.fpControls?.releasePointerLock();
+    } else {
+      // Cleanly restore all inspection overrides on close!
+      if (this.daylightActive) this.toggleDaylight();
+      this.rain.setDebugMode(0);
+      const modeSel = this.el.querySelector('#rn-mode');
+      if (modeSel) modeSel.value = '0';
+      this._setSpeedUI(1.0);
+    }
+    this.visible = next;
     if (this.el) this.el.style.display = this.visible ? 'block' : 'none';
   }
 
@@ -161,27 +181,41 @@ export class RainDebug {
     if (!this.daylightActive) {
       this._savedNightState = {
         envIntensity: scene.environmentIntensity,
-        fogDensity: this.atmosphere.fog.density,
-        fogColor: this.atmosphere.fog.color.clone(),
         bg: scene.background.clone(),
-        hemiInt: this.lighting.hemi ? this.lighting.hemi.intensity : 0.14
+        hemiInt: this.lighting.hemiLight ? this.lighting.hemiLight.intensity : 0.25,
+        hemiCol: this.lighting.hemiLight ? this.lighting.hemiLight.color.getHex() : 0x223046,
+        dirInt: this.lighting.skyDirLight ? this.lighting.skyDirLight.intensity : 0.20,
+        dirCol: this.lighting.skyDirLight ? this.lighting.skyDirLight.color.getHex() : 0x4e6688
       };
-      scene.environmentIntensity = 0.92;
-      scene.background = new THREE.Color(0x6d7d8e);
-      this.atmosphere.fog.color.setHex(0x6d7d8e);
-      this.atmosphere.fog.density = 0.002;
-      if (this.lighting.hemi) this.lighting.hemi.intensity = 1.65;
+      scene.environmentIntensity = 0.95;
+      scene.background = new THREE.Color(0x8c98a8);
+      if (this.lighting.hemiLight) {
+        this.lighting.hemiLight.color.setHex(0xdce6f2);
+        this.lighting.hemiLight.intensity = 2.4;
+      }
+      if (this.lighting.skyDirLight) {
+        this.lighting.skyDirLight.color.setHex(0xf4f7fc);
+        this.lighting.skyDirLight.intensity = 2.1;
+      }
+      this.atmosphere.setDaylightMode(true);
       this.daylightActive = true;
-      btn.textContent = 'Night Mode';
+      btn.textContent = 'Daylight: ON';
       btn.style.background = '#385270';
     } else {
       if (this._savedNightState) {
-        scene.environmentIntensity = this._savedNightState.envIntensity;
-        scene.background.copy(this._savedNightState.bg);
-        this.atmosphere.fog.color.copy(this._savedNightState.fogColor);
-        this.atmosphere.fog.density = this._savedNightState.fogDensity;
-        if (this.lighting.hemi) this.lighting.hemi.intensity = this._savedNightState.hemiInt;
+        const s = this._savedNightState;
+        scene.environmentIntensity = s.envIntensity;
+        scene.background.copy(s.bg);
+        if (this.lighting.hemiLight) {
+          this.lighting.hemiLight.color.setHex(s.hemiCol);
+          this.lighting.hemiLight.intensity = s.hemiInt;
+        }
+        if (this.lighting.skyDirLight) {
+          this.lighting.skyDirLight.color.setHex(s.dirCol);
+          this.lighting.skyDirLight.intensity = s.dirInt;
+        }
       }
+      this.atmosphere.setDaylightMode(false);
       this.daylightActive = false;
       btn.textContent = 'Daylight Inspect';
       btn.style.background = '#1d2330';

@@ -74,13 +74,13 @@ export class RippleCompute {
 
   /**
    * Injects a real-world water surface disturbance (e.g. player footstep in a puddle or heavy eave drip)
-   * mapped to match PuddleMaterial's `worldXZ * 0.42` tile coordinates!
+   * mapped to match PuddleMaterial's `worldXZ * 0.27` primary ripple tile frequency!
    */
   injectWorldImpulse(wx, wz, radiusTexels = 4.2, amplitude = -0.62) {
     if (!this.isWebGPU || !this.enabled) return;
-    // Matches PuddleMaterial ripple tile frequency (0.42 cycles/meter)
-    const u = ((wx * 0.42) % 1.0 + 1.0) % 1.0;
-    const v = ((wz * 0.42) % 1.0 + 1.0) % 1.0;
+    // Matches PuddleMaterial.js `uvRipA = worldXZ.mul(0.27)` exactly!
+    const u = ((wx * 0.27) % 1.0 + 1.0) % 1.0;
+    const v = ((wz * 0.27) % 1.0 + 1.0) % 1.0;
     const cx = u * GRID;
     const cy = v * GRID;
     const invR2 = 1.0 / Math.max(1.2, radiusTexels * radiusTexels);

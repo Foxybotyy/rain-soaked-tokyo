@@ -88,9 +88,11 @@ export function buildRoadGeometry(worldScene, asphaltMaterial) {
   group.add(crossMesh);
   roadMeshes.push(crossMesh);
 
-  // World navigation boundary colliders at back & far cross-street
+  // World navigation boundary colliders at back, far cross-street & T-intersection ends (zero void exits!)
   worldScene.addCollider(-10, 10, 14.5, 18.0);
   worldScene.addCollider(-40, 40, -163.0, -160.0);
+  worldScene.addCollider(-38, -32, -166.0, -145.0);
+  worldScene.addCollider(32, 38, -166.0, -145.0);
 
   worldScene.scene.add(group);
   return { group, roadMeshes };

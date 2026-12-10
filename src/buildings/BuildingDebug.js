@@ -103,7 +103,7 @@ export class BuildingDebug {
       this.app.ui.setCameraMode('walk');
       this.app.camera.position.set(1.45, 2.25, -4.2);
       this.app.camera.lookAt(-3.35, 5.2, -9.8);
-      this.app.fpControls.syncAnglesFromCamera();
+      this.app.fpControls.syncAnglesFromCamera(true);
     });
 
     const binds = [
@@ -176,15 +176,15 @@ export class BuildingDebug {
         dirInt: this.lighting.skyDirLight.intensity,
         dirCol: this.lighting.skyDirLight.color.getHex(),
         envInt: this.app.worldScene.scene.environmentIntensity,
-        fogCol: this.atmosphere.fog.color.getHex(),
-        fogDens: this.atmosphere.fog.density
+        bgCol: this.app.worldScene.scene.background.getHex()
       };
       this.lighting.hemiLight.color.setHex(0xdce6f2);
       this.lighting.hemiLight.intensity = 2.6;
       this.lighting.skyDirLight.color.setHex(0xf8f9fc);
       this.lighting.skyDirLight.intensity = 2.4;
       this.app.worldScene.scene.environmentIntensity = 1.05;
-      this.atmosphere.fog.color.setHex(0x9aa4b2);
+      this.app.worldScene.scene.background.setHex(0x8c98a8);
+      this.atmosphere.setDaylightMode(true);
       btn.style.background = '#3d526e';
       btn.textContent = 'Daylight: ON';
     } else if (this._savedNight) {
@@ -194,15 +194,38 @@ export class BuildingDebug {
       this.lighting.skyDirLight.color.setHex(s.dirCol);
       this.lighting.skyDirLight.intensity = s.dirInt;
       this.app.worldScene.scene.environmentIntensity = s.envInt;
-      this.atmosphere.fog.color.setHex(s.fogCol);
+      this.app.worldScene.scene.background.setHex(s.bgCol);
+      this.atmosphere.setDaylightMode(false);
       btn.style.background = '#1d2330';
       btn.textContent = 'Neutral Daylight';
     }
   }
 
   setVisible(show) {
-    this.visible = show;
-    this.panel.style.display = show ? 'block' : 'none';
-    if (!show && this.daylightActive) this.toggleDaylight();
+    const next = Boolean(show);
+    if (next) {
+      if (this.app.roadDebug?.visible) this.app.roadDebug.setVisible(false);
+      if (this.app.rainDebug?.visible) this.app.rainDebug.setVisible(false);
+      this.app.fpControls?.releasePointerLock();
+    } else {
+      if (this.daylightActive) this.toggleDaylight();
+      this.u.uBldgDebugMode.value = 0;
+      const sel = this.panel.querySelector('#bd-mode');
+      if (sel) sel.value = '0';
+      if (this.wireframeActive) {
+        this.wireframeActive = false;
+        this.manager.setWireframe(false);
+        const wBtn = this.panel.querySelector('#bd-wire');
+        if (wBtn) wBtn.textContent = 'Wireframe: OFF';
+      }
+      if (this.collisionGroup && this.collisionGroup.visible) {
+        this.collisionGroup.visible = false;
+        const cBtn = this.panel.querySelector('#bd-colliders');
+        if (cBtn) cBtn.textContent = 'Colliders: OFF';
+      }
+      this.manager.wetnessSystem.manualOverride = false;
+    }
+    this.visible = next;
+    this.panel.style.display = next ? 'block' : 'none';
   }
 }
