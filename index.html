@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rain-Soaked Tokyo — WebGPU Night Street Experience</title>
+  <script type="module" crossorigin src="./assets/index-DXelcBq6.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Ms61IcfH.css">
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Japanese-themed animated rainy-night loading screen -->
+  <div id="loading-overlay">
+    <!-- Subtle traditional Japanese Seigaiha wave backdrop + animated falling rain streaks -->
+    <div class="loading-seigaiha" aria-hidden="true"></div>
+    <div class="loading-rain-layer" aria-hidden="true">
+      <span class="l-drop" style="--x:8%;--d:1.15s;--dl:-0.2s;--h:58px;"></span>
+      <span class="l-drop" style="--x:16%;--d:0.95s;--dl:-0.7s;--h:74px;"></span>
+      <span class="l-drop" style="--x:24%;--d:1.25s;--dl:-0.4s;--h:52px;"></span>
+      <span class="l-drop" style="--x:33%;--d:0.88s;--dl:-0.1s;--h:68px;"></span>
+      <span class="l-drop" style="--x:42%;--d:1.10s;--dl:-0.85s;--h:60px;"></span>
+      <span class="l-drop" style="--x:53%;--d:0.92s;--dl:-0.35s;--h:76px;"></span>
+      <span class="l-drop" style="--x:61%;--d:1.22s;--dl:-0.65s;--h:54px;"></span>
+      <span class="l-drop" style="--x:70%;--d:0.98s;--dl:-0.15s;--h:70px;"></span>
+      <span class="l-drop" style="--x:79%;--d:1.18s;--dl:-0.55s;--h:62px;"></span>
+      <span class="l-drop" style="--x:88%;--d:0.90s;--dl:-0.9s;--h:72px;"></span>
+      <span class="l-drop" style="--x:94%;--d:1.12s;--dl:-0.3s;--h:56px;"></span>
+    </div>
+
+    <div class="loading-inner">
+      <!-- Fun Japanese rainy-night illustration: swaying Chochin lantern, Teru Teru Bozu charm & puddle ripples -->
+      <div class="jp-stage" aria-hidden="true">
+        <svg class="jp-scene-svg" viewBox="0 0 260 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="chochinAura" cx="50%" cy="46%" r="50%">
+              <stop offset="0%" stop-color="#ffb85c" stop-opacity="0.46"/>
+              <stop offset="55%" stop-color="#e87a38" stop-opacity="0.14"/>
+              <stop offset="100%" stop-color="#e87a38" stop-opacity="0"/>
+            </radialGradient>
+            <linearGradient id="chochinPaper" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#ffd59a"/>
+              <stop offset="50%" stop-color="#ffaa52"/>
+              <stop offset="100%" stop-color="#d6582a"/>
+            </linearGradient>
+            <linearGradient id="eaveWood" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#171418"/>
+              <stop offset="50%" stop-color="#292226"/>
+              <stop offset="100%" stop-color="#171418"/>
+            </linearGradient>
+          </defs>
+
+          <!-- Soft warm glow behind lantern -->
+          <circle class="jp-aura-pulse" cx="122" cy="82" r="76" fill="url(#chochinAura)"/>
+
+          <!-- Traditional Japanese wooden eave beam & hanging cable -->
+          <path d="M24 18 Q130 24 236 18" stroke="url(#eaveWood)" stroke-width="5" stroke-linecap="round"/>
+          <path d="M18 14 Q130 20 242 14" stroke="#3c2f2d" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
+
+          <!-- Swaying Chochin Paper Lantern (提灯) -->
+          <g class="jp-lantern-sway">
+            <!-- Hanging cord -->
+            <line x1="122" y1="21" x2="122" y2="40" stroke="#7c6c64" stroke-width="2"/>
+            <!-- Top lacquered wooden cap & brass bail -->
+            <rect x="108" y="39" width="28" height="7" rx="2.5" fill="#1b1615" stroke="#c89b52" stroke-width="1"/>
+            <!-- Ribbed glowing paper lantern body -->
+            <rect x="96" y="45" width="52" height="74" rx="22" fill="url(#chochinPaper)"/>
+            <!-- Subtle horizontal bamboo pleat ribs -->
+            <path d="M98 58 Q122 61 146 58" stroke="#993b1a" stroke-width="1.2" opacity="0.45"/>
+            <path d="M96 70 Q122 73 148 70" stroke="#993b1a" stroke-width="1.2" opacity="0.45"/>
+            <path d="M96 82 Q122 85 148 82" stroke="#993b1a" stroke-width="1.2" opacity="0.45"/>
+            <path d="M96 94 Q122 97 148 94" stroke="#993b1a" stroke-width="1.2" opacity="0.45"/>
+            <path d="M98 106 Q122 109 146 106" stroke="#993b1a" stroke-width="1.2" opacity="0.45"/>
+            <!-- Soft interior bulb core highlight -->
+            <ellipse cx="122" cy="81" rx="14" ry="22" fill="#fff3d6" opacity="0.28"/>
+            <!-- Crisp calligraphy on lantern: 東京 -->
+            <text x="122" y="77" text-anchor="middle" fill="#23120c" font-size="16" font-weight="700" font-family="'Yu Mincho','Hiragino Mincho ProN','Meiryo',serif">東</text>
+            <text x="122" y="99" text-anchor="middle" fill="#23120c" font-size="16" font-weight="700" font-family="'Yu Mincho','Hiragino Mincho ProN','Meiryo',serif">京</text>
+            <!-- Bottom lacquered cap & tassel -->
+            <rect x="108" y="117" width="28" height="7" rx="2.5" fill="#1b1615" stroke="#c89b52" stroke-width="1"/>
+            <line x1="122" y1="124" x2="122" y2="133" stroke="#d85b32" stroke-width="2.2" stroke-linecap="round"/>
+          </g>
+
+          <!-- Playful miniature Teru Teru Bozu (てるてる坊主) rain-charm hanging beside the lantern! -->
+          <g class="jp-teru-sway">
+            <line x1="184" y1="20" x2="184" y2="48" stroke="#6c788a" stroke-width="1.3"/>
+            <!-- Flowing white cloth skirt -->
+            <path d="M174 68 Q170 84 166 91 Q175 88 184 93 Q193 88 202 91 Q198 84 194 68 Z" fill="#eaeef5" opacity="0.92"/>
+            <!-- Round paper head -->
+            <circle cx="184" cy="58" r="10.5" fill="#f6f8fc"/>
+            <!-- Vermilion neck ribbon tie -->
+            <path d="M175 68 Q184 71 193 68" stroke="#d93829" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="M184 69 L180 75 M184 69 L188 75" stroke="#d93829" stroke-width="1.8" stroke-linecap="round"/>
+            <!-- Cute happy eyes & smile -->
+            <circle cx="180.5" cy="57.5" r="1.2" fill="#232830"/>
+            <circle cx="187.5" cy="57.5" r="1.2" fill="#232830"/>
+            <path d="M181.5 61.5 Q184 63.8 186.5 61.5" stroke="#232830" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+          </g>
+
+          <!-- Falling glowing raindrop detaching from lantern into puddle below -->
+          <path class="jp-drip-drop" d="M122 134 C122 134 119 140 122 142 C125 140 122 134 122 134 Z" fill="#ffd9a0"/>
+
+          <!-- Glossy wet puddle reflection & expanding concentric ripples -->
+          <ellipse cx="122" cy="171" rx="68" ry="9" fill="#ffb868" opacity="0.09"/>
+          <ellipse class="jp-ripple jp-ripple-1" cx="122" cy="171" rx="16" ry="3.5" stroke="#f7be74" stroke-width="1.4" fill="none"/>
+          <ellipse class="jp-ripple jp-ripple-2" cx="122" cy="171" rx="16" ry="3.5" stroke="#8db9e6" stroke-width="1.1" fill="none"/>
+        </svg>
+      </div>
+
+      <!-- Clean Japanese Project Title + Vermilion Hanko Seal (ONLY the project name!) -->
+      <div class="loading-brand">
+        <div class="loading-jp-row">
+          <span class="loading-jp">雨の路地裏・東京</span>
+          <span class="loading-hanko" aria-hidden="true">雨</span>
+        </div>
+        <h1 class="loading-title">RAIN-SOAKED TOKYO</h1>
+      </div>
+
+      <!-- Clean Japanese Progress Rail + Glowing Droplet Bead + Percentage -->
+      <div class="loading-progress-wrap">
+        <div class="loading-bar-track">
+          <div id="loading-bar-fill" class="loading-bar-fill">
+            <span class="loading-bar-orb"></span>
+          </div>
+        </div>
+        <div class="loading-pct-row">
+          <span class="jp-bracket">「</span>
+          <span id="loading-pct">0%</span>
+          <span class="jp-bracket">」</span>
+        </div>
+      </div>
+
+      <!-- Error-only fallback slot (stays hidden during normal loading!) -->
+      <div id="loading-status" class="loading-status hidden"></div>
+    </div>
+  </div>
+
+  <!-- Compatibility notice (only shown if WebGPU unavailable) -->
+  <div id="compat-banner" class="hidden"></div>
+
+  <!-- Fading first-entry movement hints -->
+  <div id="controls-hint" class="hidden">
+    <div class="hint-row"><kbd>WASD</kbd> Move &nbsp;·&nbsp; <kbd>Mouse</kbd> Look &nbsp;·&nbsp; <kbd>Shift</kbd> Brisk Walk</div>
+    <div class="hint-row"><kbd>C</kbd> Cinematic &nbsp;·&nbsp; <kbd>P</kbd> Photography &nbsp;·&nbsp; <kbd>H</kbd> Hide UI &nbsp;·&nbsp; <kbd>Tab</kbd> Settings</div>
+  </div>
+
+  <!-- Subtle corner action bar -->
+  <div id="hud-corner" class="hidden">
+    <button id="btn-audio" class="hud-icon-btn" title="Toggle Environmental Audio" aria-label="Toggle Audio">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M11 5L6 9H2v6h4l5 4V5z"/>
+        <path id="audio-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+        <path id="audio-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+      </svg>
+    </button>
+    <button id="btn-mode-pill" class="hud-pill-btn" title="Switch Camera Mode (C / P)">Walk</button>
+    <button id="btn-settings-toggle" class="hud-icon-btn" title="Settings (Tab)" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+        <line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="currentColor"/>
+        <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/>
+        <line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2" fill="currentColor"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Photography mode minimal overlay -->
+  <div id="photo-panel" class="hidden">
+    <div class="panel-header">
+      <span>PHOTOGRAPHY MODE</span>
+      <button id="btn-photo-exit" class="close-btn" title="Exit Photography Mode (P)">×</button>
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Field of View</span><span id="val-photo-fov">50°</span></div>
+      <input id="photo-fov" type="range" min="24" max="82" step="1" value="50" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Exposure</span><span id="val-photo-exp">0.98</span></div>
+      <input id="photo-exp" type="range" min="0.4" max="2.2" step="0.02" value="0.98" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Camera Height</span><span id="val-photo-height">1.66 m</span></div>
+      <input id="photo-height" type="range" min="0.22" max="2.6" step="0.02" value="1.66" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Depth of Field</span><span id="val-photo-dof">0.00</span></div>
+      <input id="photo-dof" type="range" min="0" max="1" step="0.02" value="0" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Focus Distance</span><span id="val-photo-focus">10.0 m</span></div>
+      <input id="photo-focus" type="range" min="1.2" max="60" step="0.2" value="10" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Film Grain</span><span id="val-photo-grain">0.008</span></div>
+      <input id="photo-grain" type="range" min="0" max="0.12" step="0.004" value="0.008" />
+    </div>
+    <div class="control-group">
+      <div class="control-label"><span>Lens Water Droplets</span><span id="val-photo-lens">0%</span></div>
+      <input id="photo-lens" type="range" min="0" max="1" step="0.02" value="0" />
+    </div>
+    <div class="panel-actions">
+      <button id="btn-photo-capture" class="action-btn primary">Capture Photograph</button>
+      <button id="btn-photo-hide" class="action-btn">Hide UI (H)</button>
+    </div>
+  </div>
+
+  <!-- Minimal dark translucent settings drawer (hidden by default) -->
+  <aside id="settings-panel" class="hidden">
+    <div class="panel-header">
+      <div>
+        <div class="panel-jp">環境設定</div>
+        <div class="panel-title">ENVIRONMENT</div>
+      </div>
+      <button id="btn-settings-close" class="close-btn" title="Close (Tab)">×</button>
+    </div>
+
+    <div class="panel-scroll">
+      <section class="panel-section">
+        <div class="section-title">Weather Preset</div>
+        <div class="segmented weather-grid" id="weather-presets">
+          <button data-weather="afterRain">After Rain</button>
+          <button data-weather="drizzle">Drizzle</button>
+          <button data-weather="lightRain" class="active">Light Rain</button>
+          <button data-weather="moderateRain">Moderate</button>
+          <button data-weather="heavyRain">Heavy</button>
+          <button data-weather="torrentialRain">Torrential</button>
+          <button data-weather="thunderstorm">Storm</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title">Rain Optics & Shutter</div>
+        <div class="segmented" id="shutter-presets" style="margin-bottom: 10px;">
+          <button data-shutter="250">1/250s</button>
+          <button data-shutter="120">1/120s</button>
+          <button data-shutter="60" class="active">1/60s</button>
+          <button data-shutter="30">1/30s</button>
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Rainfall Intensity</span><span id="val-rain">38%</span></div>
+          <input id="slider-rain" type="range" min="0" max="1" step="0.01" value="0.38" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Raindrop Density</span><span id="val-rain-density">100%</span></div>
+          <input id="slider-rain-density" type="range" min="0.2" max="1.8" step="0.02" value="1.0" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Rain Visibility</span><span id="val-rain-vis">100%</span></div>
+          <input id="slider-rain-vis" type="range" min="0.20" max="1.80" step="0.02" value="1.00" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Ground Splashes</span><span id="val-splash">100%</span></div>
+          <input id="slider-splash" type="range" min="0" max="1.8" step="0.02" value="1.0" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Puddle Ripples</span><span id="val-ripples">100%</span></div>
+          <input id="slider-ripples" type="range" min="0" max="1.8" step="0.02" value="1.0" />
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title">Wind, Surface & Atmosphere</div>
+        <div class="control-group">
+          <div class="control-label"><span>Wind Speed</span><span id="val-wind">26%</span></div>
+          <input id="slider-wind" type="range" min="0" max="1" step="0.01" value="0.26" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Wind Direction</span><span id="val-wind-dir">32°</span></div>
+          <input id="slider-wind-dir" type="range" min="0" max="360" step="2" value="32" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Wind Turbulence</span><span id="val-wind-turb">36%</span></div>
+          <input id="slider-wind-turb" type="range" min="0" max="1.4" step="0.02" value="0.36" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Surface Wetness</span><span id="val-wetness">89%</span></div>
+          <input id="slider-wetness" type="range" min="0" max="1" step="0.01" value="0.89" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Puddle Accumulation</span><span id="val-puddle">66%</span></div>
+          <input id="slider-puddle" type="range" min="0" max="1" step="0.01" value="0.66" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Atmospheric Moisture</span><span id="val-fog">44%</span></div>
+          <input id="slider-fog" type="range" min="0" max="1" step="0.01" value="0.44" />
+        </div>
+        <div class="control-group">
+          <div class="control-label"><span>Camera Exposure</span><span id="val-exposure">0.98</span></div>
+          <input id="slider-exposure" type="range" min="0.5" max="1.9" step="0.02" value="0.98" />
+        </div>
+        <label class="toggle-row" style="margin-top: 6px;">
+          <span>Camera Lens Droplets</span>
+          <input id="toggle-lens-drops" type="checkbox" />
+          <span class="toggle-track"></span>
+        </label>
+        <label class="toggle-row">
+          <span>Lightning Flashes (Storm)</span>
+          <input id="toggle-lightning" type="checkbox" checked />
+          <span class="toggle-track"></span>
+        </label>
+        <div class="control-group" style="margin-top: 6px;">
+          <div class="control-label"><span>Lightning Frequency</span><span id="val-lightning-freq">1.0x</span></div>
+          <input id="slider-lightning-freq" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title">Camera & Movement</div>
+        <div class="segmented" id="camera-modes">
+          <button data-mode="walk" class="active">Walking</button>
+          <button data-mode="cinematic">Cinematic</button>
+          <button data-mode="photo">Photo</button>
+        </div>
+        <div class="control-group" style="margin-top: 10px;">
+          <div class="control-label"><span>Walking Speed</span><span id="val-speed">1.45 m/s</span></div>
+          <input id="slider-speed" type="range" min="0.7" max="3.0" step="0.05" value="1.45" />
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title">Graphics Quality</div>
+        <div class="segmented" id="quality-presets">
+          <button data-quality="low">Low</button>
+          <button data-quality="high" class="active">High</button>
+          <button data-quality="ultra">Ultra</button>
+        </div>
+        <div class="renderer-meta" id="renderer-meta">WebGPU · Initializing…</div>
+      </section>
+
+      <section class="panel-section">
+        <div class="section-title">Audio</div>
+        <label class="toggle-row">
+          <span>Environmental Audio</span>
+          <input id="toggle-audio" type="checkbox" checked />
+          <span class="toggle-track"></span>
+        </label>
+        <div class="control-group" style="margin-top: 8px;">
+          <div class="control-label"><span>Master Volume</span><span id="val-volume">70%</span></div>
+          <input id="slider-volume" type="range" min="0" max="1" step="0.01" value="0.70" />
+        </div>
+        <div class="control-group" style="margin-top: 8px;">
+          <div class="control-label"><span>Rain Audio Volume</span><span id="val-rain-vol">100%</span></div>
+          <input id="slider-rain-vol" type="range" min="0" max="1.4" step="0.02" value="1.0" />
+        </div>
+      </section>
+
+      <section class="panel-section actions-grid">
+        <button id="btn-fullscreen" class="action-btn">Fullscreen (F)</button>
+        <button id="btn-screenshot" class="action-btn">Screenshot</button>
+        <button id="btn-hide-ui" class="action-btn">Hide UI (H)</button>
+        <button id="btn-reset" class="action-btn">Reset Settings</button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Touch controls for mobile devices -->
+  <div id="touch-controls" class="hidden">
+    <div id="touch-joystick-base"><div id="touch-joystick-knob"></div></div>
+    <div id="touch-look-hint">Drag right side to look</div>
+  </div>
+
+</body>
+</html>
